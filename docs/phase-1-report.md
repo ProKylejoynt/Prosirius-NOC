@@ -165,7 +165,7 @@ Requested after the first report: use the host's PostgreSQL, install the service
 - **Entra group:** `PRO_NOC_SG` is assigned and mapped to SystemAdministrator (2026-12-09, audited). The first Microsoft sign-in was confirmed working by Prosirius the same day.
 - **DNS and firewall:** create the DNS record `noc.prosirius.local` → this host, and the TCP 443 firewall rule. A hosts-file entry was added and tested on 2026-12-09.
 - **Certificate:** replace the interim certificate with a CA-issued one and set `AllowInvalid=false`.
-- **PostgreSQL listening:** set `listen_addresses = 'localhost'` (currently `*`; `pg_hba.conf` already admits only loopback). Optionally apply the ADR 0004 tuning.
+- **PostgreSQL listening:** done on 2026-12-09. It listens on `localhost` only (127.0.0.1 and ::1), verified. Optionally apply the ADR 0004 tuning.
 - **ADR 0004:** accepted 2026-12-09 with thresholds approved. Upgrade the host to 16 GB RAM and re-measure free memory.
 - **Windows Update:** maintenance hours were set by Prosirius on 2026-12-09.
 - **Benchmark database:** `noc_bench` was dropped on 2026-12-09 (approved), and its connection string removed from `secrets.json`.

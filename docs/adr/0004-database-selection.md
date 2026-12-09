@@ -86,7 +86,7 @@ If PostgreSQL cannot meet these thresholds within 8 GB, record the measured shor
 **Setup as run.**
 - PostgreSQL 17.12 (EDB installer), Windows service `postgresql-x64-17`. Login `noc_app` and databases `noc` / `noc_bench` were created by `deploy/windows/New-NocDatabase.ps1`. The connection strings are only in the protected `secrets.json`.
 - **Deviation:** the server ran on installer defaults, not the tuning in Setup step 1: `shared_buffers` 128 MB, `work_mem` 4 MB, `maintenance_work_mem` 64 MB, `effective_cache_size` 4 GB, `max_connections` 100. Changing server settings was left to the operator. The defaults already met the latency thresholds.
-- **Deviation:** `listen_addresses` is `*`, but `pg_hba.conf` only admits 127.0.0.1 and ::1 (scram-sha-256). Decision 1 asks for localhost-only listening, which is an operator change still outstanding.
+- `listen_addresses` was `*` during the benchmark; `pg_hba.conf` admitted only 127.0.0.1 and ::1 (scram-sha-256). On 2026-12-09 the operator set it to `localhost` (`ALTER SYSTEM`), as Decision 1 requires. PostgreSQL now listens only on 127.0.0.1:5432 and [::1]:5432.
 - The application was the `dotnet publish -c Release` build, run as a console process in the `Development` environment (labelled harness sign-in) against `noc_bench`. The schema was dropped and re-migrated before each scenario. The harness ran on the same host.
 
 | Scenario | Requests | Errors | p95 all / dashboard / device list (ms) | p99 all (ms) | Throughput |

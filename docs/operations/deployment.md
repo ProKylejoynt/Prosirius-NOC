@@ -9,7 +9,8 @@ The design is in ADR 0009.
 - **Database:** PostgreSQL 17 database `noc`, login `noc_app`. Benchmark results are in ADR 0004.
 - **First administrator:** local account `noc-admin`.
 - **Microsoft sign-in:** registered (`entra-id.md`), but no group is assigned yet.
-- **Still open:** the firewall rule for TCP 443, and restricting PostgreSQL's `listen_addresses` to `localhost` (`pg_hba.conf` already admits only 127.0.0.1 and ::1).
+- **PostgreSQL:** listens on `localhost` only (set 2026-12-09 with `ALTER SYSTEM SET listen_addresses = 'localhost'` and a service restart; restart `ProsiriusNoc` afterwards, because stopping PostgreSQL with `-Force` stops it too).
+- **Still open:** the firewall rule for TCP 443.
 
 ## 1. Build (build machine)
 

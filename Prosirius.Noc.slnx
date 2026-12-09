@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Prosirius.Noc.Application/Prosirius.Noc.Application.csproj" />
+    <Project Path="src/Prosirius.Noc.Connectors.Abstractions/Prosirius.Noc.Connectors.Abstractions.csproj" />
+    <Project Path="src/Prosirius.Noc.Domain/Prosirius.Noc.Domain.csproj" />
+    <Project Path="src/Prosirius.Noc.Infrastructure/Prosirius.Noc.Infrastructure.csproj" />
+    <Project Path="src/Prosirius.Noc.Migrations.PostgreSql/Prosirius.Noc.Migrations.PostgreSql.csproj" />
+    <Project Path="src/Prosirius.Noc.Migrations.Sqlite/Prosirius.Noc.Migrations.Sqlite.csproj" />
+    <Project Path="src/Prosirius.Noc.Reporting.Abstractions/Prosirius.Noc.Reporting.Abstractions.csproj" />
+    <Project Path="src/Prosirius.Noc.Web/Prosirius.Noc.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Prosirius.Noc.IntegrationTests/Prosirius.Noc.IntegrationTests.csproj" />
+    <Project Path="tests/Prosirius.Noc.UnitTests/Prosirius.Noc.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Prosirius.Noc.LoadHarness/Prosirius.Noc.LoadHarness.csproj" />
+  </Folder>
+</Solution>

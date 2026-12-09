@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Prosirius.Noc.Domain\Prosirius.Noc.Domain.csproj" />
+  </ItemGroup>
+</Project>

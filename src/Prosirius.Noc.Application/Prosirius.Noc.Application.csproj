@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Prosirius.Noc.Domain\Prosirius.Noc.Domain.csproj" />
+    <ProjectReference Include="..\Prosirius.Noc.Connectors.Abstractions\Prosirius.Noc.Connectors.Abstractions.csproj" />
+    <ProjectReference Include="..\Prosirius.Noc.Reporting.Abstractions\Prosirius.Noc.Reporting.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

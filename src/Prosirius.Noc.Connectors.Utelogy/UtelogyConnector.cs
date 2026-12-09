@@ -302,6 +302,16 @@ public sealed class UtelogyConnector : IMonitoringConnector, IAlarmHistorySource
             throw UtelogyTransport.Fail(UtelogyFailureKind.NotConfigured, "No Utelogy API key is configured for this instance.", transient: false);
         }
 
+        // The U-Manage portal shows both the raw key and a ready-made "Basic <Base64>" header value. The
+        // connector builds the header itself, so a stored header value would be encoded twice and rejected with 401.
+        if (key.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+        {
+            throw UtelogyTransport.Fail(
+                UtelogyFailureKind.NotConfigured,
+                "The stored secret is the 'Basic …' Authorization header, not the API key. Rotate the secret and paste the raw API key instead; the connector adds 'Basic ' and the Base64 encoding itself.",
+                transient: false);
+        }
+
         return (settings, key);
     }
 

@@ -59,7 +59,7 @@ test('a granted administrator configures a Utelogy instance without a key and no
       }[];
       const current = matrix
         .find((r) => r.role === 'SystemAdministrator')!
-        .permissions.filter((p) => p !== 'IntegrationsManage');
+        .permissions.filter((p) => p !== 'IntegrationsManage' && p !== 'SecretsManage');
       const token = (await (await fetch('/api/auth/antiforgery')).json()).token as string;
       const response = await fetch('/api/access/permission-matrix/SystemAdministrator', {
         method: 'PUT',
@@ -68,9 +68,16 @@ test('a granted administrator configures a Utelogy instance without a key and no
       });
       return response.status;
     }, extra);
-  expect(await setPermissions(['IntegrationsManage'])).toBe(200);
+  expect(await setPermissions(['IntegrationsManage', 'SecretsManage'])).toBe(200);
   try {
     await page.goto('/'); // reload so the client picks up the granted permission
+
+    // The Secrets page explains which Utelogy value to paste and warns about the "Basic ..." header form.
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Secrets' }).click();
+    await expect(page.getByText(/paste the raw API key exactly as the U-Manage portal shows it/)).toBeVisible();
+    await page.getByLabel(/^Value/).fill('Basic VEVTVC1ub3QtYS1rZXk='); // fake test value, never submitted
+    await expect(page.getByRole('alert')).toContainText('not the API key');
+    await page.getByLabel(/^Value/).fill('');
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Integrations' }).click();
     const name = `E2E Utelogy ${Date.now().toString().slice(-6)}`;
     await page.getByLabel('Instance name *').fill(name);

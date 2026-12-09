@@ -232,8 +232,8 @@ function InstanceSettingsForm({
         )}
       </label>
       <p className="muted small">
-        Keys are entered only on the <Link to="/admin/secrets">Secrets</Link> page. They are encrypted at rest and never
-        shown again.
+        Store the key on the <Link to="/admin/secrets">Secrets</Link> page first, then select it here. Store the raw API
+        key, not the &ldquo;Basic &hellip;&rdquo; Base64 version. Keys are encrypted at rest and never shown again.
       </p>
       <label className="field">
         <span>Polling interval (seconds)</span>

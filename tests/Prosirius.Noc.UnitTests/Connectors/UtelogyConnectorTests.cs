@@ -100,6 +100,18 @@ public sealed class UtelogyConnectorTests : IDisposable
         Assert.Contains("No Utelogy API key", missing.Summary, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Basic VEVTVC0wMDAwLTAxOnRlc3Qta2V5LW5vdC1yZWFs")]
+    [InlineData("basic VEVTVC0wMDAwLTAxOnRlc3Qta2V5LW5vdC1yZWFs")]
+    public async Task A_stored_Authorization_header_value_is_refused_without_calling_Utelogy(string stored)
+    {
+        var result = await _connector.TestConnectionAsync(Context(stored), TestContext.Current.CancellationToken);
+        Assert.False(result.Succeeded);
+        Assert.Contains("paste the raw API key", result.Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("VEVTVC0", result.Summary, StringComparison.Ordinal);
+        Assert.Empty(_fake.Requests);
+    }
+
     [Fact]
     public async Task Tenant_discovery_returns_account_keys_found_in_documents()
     {

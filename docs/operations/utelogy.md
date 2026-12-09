@@ -17,7 +17,7 @@ Not provided: performance metrics (metric keys are undocumented), links into the
 ## First-time setup (System Administrator)
 
 1. **Grant permissions deliberately.** Go to Access → Permission matrix and grant `IntegrationsManage` and `SecretsManage` to the role that will configure connectors. Grant `RemoteActionsExecute` only if operators should acknowledge alerts in Utelogy. Each grant is audited.
-2. **Store the key.** Go to Secrets → Add a secret, for example name `utelogy-<customer code>` with purpose "Utelogy API key, <customer>". Paste the key into **Value**. The value is encrypted with Data Protection/DPAPI and never shown again. Do not send keys by chat or email or put them in files.
+2. **Store the key.** Go to Secrets → Add a secret, for example name `utelogy-<customer code>` with purpose "Utelogy API key, <customer>". Paste the **raw API key** into **Value**: the value the U-Manage portal shows after "You will need this API Key for auth". Do **not** paste the `Basic …` Base64 version the portal also shows. The connector adds `Basic ` and the Base64 encoding itself, and refuses a stored value that starts with `Basic `. The value is encrypted with Data Protection/DPAPI and never shown again. Do not send keys by chat or email or put them in files.
 3. **Create the instance.** Go to Integrations → Add instance (it is created disabled) → open it. Select the stored secret, leave Base URL empty (the documented default is `https://portal.utelogy.com`) unless Utelogy gave you another host, and Save.
 4. **Test connection.** This reads the asset list once and reports the HTTP status or the number of assets. A 401 or 403 means the key is wrong or revoked.
 5. **Map the account.** Use Find accounts → choose the customer → Map, then **Verify**. One Utelogy key or account maps to one customer (Prosirius decision). Items whose `AccountKey` belongs to another account are dropped and counted.
@@ -52,6 +52,7 @@ Only after this check passes may the connector status be changed to live-verifie
 |---|---|---|
 | "Authentication failed (HTTP 401)" | Wrong, expired or revoked key | Rotate the secret with a new key from Utelogy |
 | "No Utelogy API key is configured" | No secret selected, or the secret was deleted | Select or re-create the secret |
+| "The stored secret is the 'Basic …' Authorization header" | The `Basic …` Base64 value was stored instead of the key | Secrets → Rotate, and paste the raw API key |
 | "No verified customer mapping" | The mapping exists but is not verified | Verify the mapping |
 | Poll succeeds but nothing is shown | Discovery not applied | Run discovery and apply |
 | `items-for-other-account` warnings | The key can see more than one account | Expected with partner keys. Only the mapped account is used |

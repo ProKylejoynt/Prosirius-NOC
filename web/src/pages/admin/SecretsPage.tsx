@@ -79,7 +79,7 @@ export function SecretsPage() {
           maxLength={200}
         />
         <Field
-          label="Value"
+          label="Value (the API key itself)"
           name="secret-value"
           type="password"
           autoComplete="new-password"
@@ -88,6 +88,17 @@ export function SecretsPage() {
           required
           maxLength={4000}
         />
+        <p className="muted small" id="secret-value-help">
+          <strong>Utelogy:</strong> paste the raw API key exactly as the U-Manage portal shows it after &ldquo;You will
+          need this API Key for auth&rdquo;. Do <strong>not</strong> paste the &ldquo;Basic &hellip;&rdquo; Base64
+          version: the connector adds &ldquo;Basic &rdquo; and the encoding itself.
+        </p>
+        {/^\s*basic\s/i.test(value) && (
+          <p className="error" role="alert">
+            This looks like the &ldquo;Basic &hellip;&rdquo; Authorization header, not the API key. Paste the raw API
+            key instead, or the connector will refuse it.
+          </p>
+        )}
         <div className="inline">
           <button className="primary" type="submit">
             {rotating ? 'Rotate' : 'Store'}

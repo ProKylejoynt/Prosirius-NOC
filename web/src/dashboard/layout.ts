@@ -10,7 +10,7 @@ import {
 export const widgetTitles: Record<WidgetKind, string> = {
   CustomerSiteSearch: 'Customer and site search',
   HierarchyTotals: 'Customers, sites and devices',
-  DeviceStatusCounts: 'Online / offline / warning',
+  DeviceStatusCounts: 'Device status',
   CriticalAlarms: 'Critical alarms',
   PlatformConnectivity: 'Monitoring platform connectivity',
   CustomerAvailability: 'Customer availability',

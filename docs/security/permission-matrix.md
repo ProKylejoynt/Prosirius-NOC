@@ -28,6 +28,8 @@ Legend: **✓** granted by default · **–** not granted by default (can be gra
 
 ⚑ = privileged (`RoleCatalog.Privileged`). These are **granted to no role by default**, as Master §8.2 requires ("do not grant remote actions, integration management, updates, secret management … by default"). Connecting the first connector in Phase 2 therefore needs a System Administrator to grant `IntegrationsManage` and `SecretsManage` to a role deliberately. That grant is audited.
 
+**Phase 2 use:** `IntegrationsManage` covers connector instances, connection tests, account mappings, discovery review and polling overrides. `SecretsManage` covers the write-only Secrets page. `RemoteActionsExecute` covers the Utelogy **Acknowledge** action; the server re-checks it on every call and audits success and failure. Viewing monitoring records and alarms needs `DashboardView` and is limited to assigned customers.
+
 ## Customer scope (independent of the matrix)
 
 | Rule | Enforcement |

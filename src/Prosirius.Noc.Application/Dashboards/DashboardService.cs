@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Prosirius.Noc.Application.Access;
 using Prosirius.Noc.Application.Audit;
 using Prosirius.Noc.Application.Common;
-using Prosirius.Noc.Application.Settings;
+using Prosirius.Noc.Application.Integrations;
 using Prosirius.Noc.Connectors.Abstractions;
 using Prosirius.Noc.Domain.Common;
 using Prosirius.Noc.Domain.Dashboards;
@@ -35,7 +35,7 @@ public sealed record Availability(string State, string? Reason)
 }
 
 public sealed record HierarchyTotals(int Customers, int Sites, int Rooms, int Devices);
-public sealed record DeviceStatusCounts(Availability Availability, int? Online, int? Offline, int? Warning, int? Unknown, int MonitoringRecords, DateTime? OldestCurrentSyncUtc);
+public sealed record DeviceStatusCounts(Availability Availability, int? Online, int? Offline, int? Warning, int? Unknown, int MonitoringRecords, DateTime? OldestCurrentSyncUtc, int? Critical = null);
 public sealed record AlarmCounts(Availability Availability, int? Critical, int? Warning, int? Information);
 public sealed record PlatformStatus(string TypeKey, string DisplayName, string ImplementationStatus, int Instances, int Enabled, string Health, DateTime? LastSuccessUtc, string Message);
 public sealed record DashboardSummary(
@@ -56,7 +56,7 @@ public sealed record PlaylistDto(Guid? Id, string Name, int IntervalSeconds, IRe
 /// Builds the main and NOC dashboard data. No value is fabricated: categories without a verified, current
 /// source are returned with null values and a NotConfigured/Unavailable state that the UI renders as such.
 /// </summary>
-public sealed class DashboardService(INocDbContext db, IConnectorCatalog catalog, ICurrentAccess access, IAuditWriter audit, SettingsService settings, TimeProvider clock)
+public sealed class DashboardService(INocDbContext db, IConnectorCatalog catalog, ICurrentAccess access, IAuditWriter audit, ConnectorRuntime runtime, TimeProvider clock)
 {
     public const string NoConnectorReason = "No verified monitoring connector is configured. Values appear here only after a connector is implemented from verified vendor documentation and connected.";
     public const string NoTicketingReason = "Zoho Desk integration is not configured. Ticket references appear here only after it is verified and connected.";
@@ -79,12 +79,12 @@ public sealed class DashboardService(INocDbContext db, IConnectorCatalog catalog
             .ToDictionary(i => i.Id);
 
         var deviceStatus = liveInstances.Count == 0
-            ? new DeviceStatusCounts(Availability.NotConfigured(NoConnectorReason), null, null, null, null, await db.MonitoringRecords.CountAsync(ct), null)
+            ? new DeviceStatusCounts(Availability.NotConfigured(NoConnectorReason), null, null, null, null, await db.MonitoringRecords.CountAsync(r => r.RetiredUtc == null, ct), null)
             : await ComputeDeviceStatusAsync(liveInstances, now, ct);
 
         var alarms = liveInstances.Count == 0
             ? new AlarmCounts(Availability.NotConfigured(NoConnectorReason), null, null, null)
-            : await ComputeAlarmsAsync(deviceStatus, ct);
+            : await ComputeAlarmsAsync(deviceStatus, liveInstances, ct);
 
         var ticketing = catalog.GetImplementation(IntegrationTypeKeys.ZohoDesk) is null
             ? Availability.NotConfigured(NoTicketingReason)
@@ -97,27 +97,31 @@ public sealed class DashboardService(INocDbContext db, IConnectorCatalog catalog
             alarms,
             ticketing,
             Availability.NotConfigured(NoHistoryReason),
-            liveInstances.Count == 0 ? Availability.NotConfigured(NoConnectorReason) : Availability.Unavailable("Event feed is delivered with the first connector."),
+            liveInstances.Count == 0 ? Availability.NotConfigured(NoConnectorReason) : Availability.Unavailable("The event feed is not implemented yet. Active alarms are listed on the Alarms page."),
             ticketing,
             platforms);
     }
 
     private async Task<DeviceStatusCounts> ComputeDeviceStatusAsync(Dictionary<Guid, IntegrationInstance> liveInstances, DateTime now, CancellationToken ct)
     {
-        var defaultSeconds = await settings.GetDefaultPollingSecondsAsync(ct);
+        var intervals = new Dictionary<Guid, TimeSpan>();
+        foreach (var instance in liveInstances.Values)
+        {
+            intervals[instance.Id] = await runtime.InstanceIntervalAsync(instance, ct);
+        }
+
         var ids = liveInstances.Keys.ToArray();
         var records = await db.MonitoringRecords.AsNoTracking()
-            .Where(r => ids.Contains(r.IntegrationInstanceId))
-            .Select(r => new { r.IntegrationInstanceId, r.ReportedState, r.LastSuccessfulSyncUtc, r.PollingIntervalSeconds })
+            .Where(r => ids.Contains(r.IntegrationInstanceId) && r.RetiredUtc == null)
+            .Select(r => new { r.IntegrationInstanceId, r.ReportedState, r.LastSuccessfulSyncUtc })
             .ToListAsync(ct);
 
-        int online = 0, offline = 0, warning = 0, unknown = 0;
+        int online = 0, offline = 0, warning = 0, critical = 0, unknown = 0;
         DateTime? oldest = null;
         foreach (var r in records)
         {
             var instance = liveInstances[r.IntegrationInstanceId];
-            var interval = PollingIntervalResolver.Resolve(defaultSeconds, instance.PollingIntervalSeconds, null, r.PollingIntervalSeconds, catalog.Find(instance.TypeKey)?.MinimumPollingIntervalSeconds);
-            var effective = LiveStateEvaluator.Evaluate(r.ReportedState, r.LastSuccessfulSyncUtc, instance.HealthState, interval, now);
+            var effective = LiveStateEvaluator.Evaluate(r.ReportedState, r.LastSuccessfulSyncUtc, instance.HealthState, intervals[instance.Id], now);
             if (!effective.IsCurrent)
             {
                 unknown++;
@@ -130,25 +134,33 @@ public sealed class DashboardService(INocDbContext db, IConnectorCatalog catalog
                 case LiveState.Online: online++; break;
                 case LiveState.Offline: offline++; break;
                 case LiveState.Warning: warning++; break;
+                case LiveState.Critical: critical++; break;
                 default: unknown++; break;
             }
         }
 
-        var anyCurrent = online + offline + warning > 0;
+        var anyCurrent = online + offline + warning + critical > 0;
         var availability = anyCurrent || records.Count == 0
             ? Availability.Ok()
             : Availability.Unavailable("No monitoring record has current data; stale values are excluded from totals.");
-        return new DeviceStatusCounts(availability, online, offline, warning, unknown, records.Count, oldest);
+        return new DeviceStatusCounts(availability, online, offline, warning, unknown, records.Count, oldest, critical);
     }
 
-    private async Task<AlarmCounts> ComputeAlarmsAsync(DeviceStatusCounts status, CancellationToken ct)
+    /// <summary>Counts active alarms only from connected instances and current records, so stale alarms never inflate totals.</summary>
+    private async Task<AlarmCounts> ComputeAlarmsAsync(DeviceStatusCounts status, Dictionary<Guid, IntegrationInstance> liveInstances, CancellationToken ct)
     {
         if (status.Availability.State != nameof(DataAvailability.Available))
         {
             return new AlarmCounts(status.Availability, null, null, null);
         }
 
-        var active = await db.Alarms.AsNoTracking().Where(a => a.State == AlarmState.Active).GroupBy(a => a.Severity).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+        var connected = liveInstances.Values
+            .Where(i => i.HealthState is IntegrationHealthState.Healthy or IntegrationHealthState.Degraded)
+            .Select(i => i.Id).ToArray();
+        var active = await db.Alarms.AsNoTracking()
+            .Where(a => a.State == AlarmState.Active)
+            .Join(db.MonitoringRecords.AsNoTracking().Where(r => r.RetiredUtc == null && connected.Contains(r.IntegrationInstanceId)), a => a.MonitoringRecordId, r => r.Id, (a, r) => a)
+            .GroupBy(a => a.Severity).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
         int Count(NormalisedSeverity s) => active.FirstOrDefault(a => a.Key == s)?.Count ?? 0;
         return new AlarmCounts(Availability.Ok(), Count(NormalisedSeverity.Critical), Count(NormalisedSeverity.Warning), Count(NormalisedSeverity.Information));
     }

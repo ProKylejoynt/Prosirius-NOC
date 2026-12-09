@@ -27,3 +27,6 @@ appsettings.*.local.json
 
 # Protected bootstrap secrets (ADR 0006) are never committed; templates are named *.template.json
 secrets.json
+
+# Vendor API documentation is licensed/confidential; cite it from docs/integrations/<vendor>.md instead of committing it
+docs/integrations/vendor/

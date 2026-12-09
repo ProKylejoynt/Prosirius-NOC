@@ -505,3 +505,24 @@ fieldset {
 .theme-noc .metric-value {
   font-size: 3rem;
 }
+
+/* Phase 2: monitoring and integration pages */
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.25rem 0;
+}
+
+input.narrow {
+  width: 7rem;
+}
+
+button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

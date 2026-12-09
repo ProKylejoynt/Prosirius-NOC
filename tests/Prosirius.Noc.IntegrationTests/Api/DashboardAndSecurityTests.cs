@@ -29,7 +29,12 @@ public sealed class DashboardTests(NocApiFactory factory)
 
         var platforms = summary.GetProperty("platforms").EnumerateArray().ToList();
         Assert.Equal(5, platforms.Count);
-        Assert.All(platforms, p =>
+
+        // Utelogy is implemented from verified documentation but not live-verified; with no enabled instance it is Disabled.
+        var utelogy = platforms.Single(p => p.GetProperty("typeKey").GetString() == "utelogy");
+        Assert.Equal("ImplementedNotLiveVerified", utelogy.GetProperty("implementationStatus").GetString());
+        Assert.Equal("Disabled", utelogy.GetProperty("health").GetString());
+        Assert.All(platforms.Where(p => p.GetProperty("typeKey").GetString() != "utelogy"), p =>
         {
             Assert.Equal("NotConfigured", p.GetProperty("health").GetString());
             Assert.Equal("AwaitingVerifiedDocumentation", p.GetProperty("implementationStatus").GetString());

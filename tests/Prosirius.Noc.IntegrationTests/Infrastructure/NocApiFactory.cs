@@ -4,6 +4,13 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
+using Prosirius.Noc.Connectors.Abstractions;
+using Prosirius.Noc.Connectors.Utelogy;
+using Prosirius.Noc.Testing;
 
 namespace Prosirius.Noc.IntegrationTests.Infrastructure;
 
@@ -24,6 +31,12 @@ public sealed class NocApiFactory : WebApplicationFactory<Program>
 
     public string DatabasePath => Path.Combine(_directory, "noc-test.db");
 
+    /// <summary>
+    /// The Utelogy connector in tests talks to this in-memory fake (synthetic TEST fixtures), never to the network.
+    /// The scheduler is off so tests drive polling deterministically through <c>PollingService</c>.
+    /// </summary>
+    public UtelogyFake Utelogy { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         Directory.CreateDirectory(_directory);
@@ -36,6 +49,7 @@ public sealed class NocApiFactory : WebApplicationFactory<Program>
             ["Authentication:Mode"] = "DevelopmentTest",
             ["Authentication:LocalAccounts:Enabled"] = "true",
             ["Authentication:LocalAccounts:SignInAttemptsPerMinute"] = "1000",
+            ["Monitoring:SchedulerEnabled"] = "false",
         };
 
         var groups = new (string Group, string Role)[]
@@ -68,6 +82,16 @@ public sealed class NocApiFactory : WebApplicationFactory<Program>
         }
 
         builder.UseEnvironment("Testing");
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IMonitoringConnector>();
+            services.AddSingleton<IMonitoringConnector>(sp => new UtelogyConnector(
+                Utelogy,
+                false,
+                new UtelogyConnectorOptions { RetryBaseDelay = TimeSpan.FromMilliseconds(1), MaxRetryAfter = TimeSpan.FromMilliseconds(5) },
+                sp.GetRequiredService<TimeProvider>(),
+                NullLogger<UtelogyConnector>.Instance));
+        });
         foreach (var (key, value) in settings)
         {
             builder.UseSetting(key, value);

@@ -920,6 +920,12 @@
           "Prosirius.Noc.Domain": "[0.1.0, )"
         }
       },
+      "prosirius.noc.connectors.utelogy": {
+        "type": "Project",
+        "dependencies": {
+          "Prosirius.Noc.Connectors.Abstractions": "[0.1.0, )"
+        }
+      },
       "prosirius.noc.domain": {
         "type": "Project"
       },
@@ -956,6 +962,7 @@
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.15, )",
           "Microsoft.Extensions.Hosting.WindowsServices": "[10.0.15, )",
           "Microsoft.Identity.Web": "[4.18.0, )",
+          "Prosirius.Noc.Connectors.Utelogy": "[0.1.0, )",
           "Prosirius.Noc.Infrastructure": "[0.1.0, )",
           "Prosirius.Noc.Migrations.PostgreSql": "[0.1.0, )",
           "Prosirius.Noc.Migrations.Sqlite": "[0.1.0, )",

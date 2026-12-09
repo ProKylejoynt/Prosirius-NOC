@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Prosirius.Noc.Infrastructure\Prosirius.Noc.Infrastructure.csproj" />
+    <ProjectReference Include="..\Prosirius.Noc.Connectors.Utelogy\Prosirius.Noc.Connectors.Utelogy.csproj" />
     <ProjectReference Include="..\Prosirius.Noc.Migrations.Sqlite\Prosirius.Noc.Migrations.Sqlite.csproj" />
     <ProjectReference Include="..\Prosirius.Noc.Migrations.PostgreSql\Prosirius.Noc.Migrations.PostgreSql.csproj" />
   </ItemGroup>

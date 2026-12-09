@@ -323,6 +323,12 @@
           "Prosirius.Noc.Domain": "[0.1.0, )"
         }
       },
+      "prosirius.noc.connectors.utelogy": {
+        "type": "Project",
+        "dependencies": {
+          "Prosirius.Noc.Connectors.Abstractions": "[0.1.0, )"
+        }
+      },
       "prosirius.noc.domain": {
         "type": "Project"
       },

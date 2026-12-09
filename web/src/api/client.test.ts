@@ -36,6 +36,17 @@ describe('api client', () => {
     expect((error as ApiError).describe()).toBe('name: Required. (ref abc123)');
   });
 
+  it('includes the server explanation of a conflict', async () => {
+    const fake = (async () =>
+      jsonResponse(409, {
+        title: 'Conflict.',
+        detail: 'No Utelogy API key is configured for this instance.',
+        correlationId: 'c1',
+      })) as unknown as typeof fetch;
+    const error = (await request('GET', '/api/x', undefined, fake).catch((e: unknown) => e)) as ApiError;
+    expect(error.describe()).toBe('Conflict. No Utelogy API key is configured for this instance. (ref c1)');
+  });
+
   it('describes forbidden and not-found responses generically', () => {
     expect(new ApiError(403, 'Forbidden.').describe()).toBe('You do not have permission to do that.');
     expect(new ApiError(404, 'Not found.').describe()).toMatch(/outside your assigned customers/);

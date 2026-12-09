@@ -12,7 +12,10 @@ import {
   UserDetailPage,
 } from './pages/admin/AccessPages';
 import { CustomerDetailPage, CustomersPage, RoomDetailPage, SiteDetailPage } from './pages/admin/HierarchyPages';
+import { IntegrationDetailPage } from './pages/admin/IntegrationDetailPage';
 import { AuditPage, IntegrationsPage, SettingsPage, SystemStatusPage } from './pages/admin/OperationsPages';
+import { SecretsPage } from './pages/admin/SecretsPage';
+import { AlarmsPage, MonitoringRecordPage, MonitoringRecordsPage } from './pages/monitoring/MonitoringPages';
 import { ChangePasswordPage, LocalSignInForm } from './pages/account/PasswordPages';
 
 export function SignInPage() {
@@ -90,8 +93,11 @@ function Shell({ children }: { children: ReactNode }) {
             Dashboard
           </NavLink>
           <NavLink to="/noc">NOC view</NavLink>
+          {can('DashboardView') && <NavLink to="/monitoring">Devices</NavLink>}
+          {can('DashboardView') && <NavLink to="/alarms">Alarms</NavLink>}
           {can('HierarchyView') && <NavLink to="/admin/customers">Customers</NavLink>}
           {can('IntegrationsView') && <NavLink to="/admin/integrations">Integrations</NavLink>}
+          {can('SecretsManage') && <NavLink to="/admin/secrets">Secrets</NavLink>}
           {can('UsersManage') && <NavLink to="/admin/access">Access</NavLink>}
           {can('SettingsManage') && <NavLink to="/admin/settings">Settings</NavLink>}
           {can('AuditView') && <NavLink to="/admin/audit">Audit</NavLink>}
@@ -133,7 +139,12 @@ function AppRoutes() {
               <Route path="/admin/customers/:id" element={<CustomerDetailPage />} />
               <Route path="/admin/sites/:id" element={<SiteDetailPage />} />
               <Route path="/admin/rooms/:id" element={<RoomDetailPage />} />
+              <Route path="/monitoring" element={<MonitoringRecordsPage />} />
+              <Route path="/monitoring/records/:id" element={<MonitoringRecordPage />} />
+              <Route path="/alarms" element={<AlarmsPage />} />
               <Route path="/admin/integrations" element={<IntegrationsPage />} />
+              <Route path="/admin/integrations/:id" element={<IntegrationDetailPage />} />
+              <Route path="/admin/secrets" element={<SecretsPage />} />
               <Route path="/admin/access" element={<AccessPage />} />
               <Route path="/admin/access/users/:id" element={<UserDetailPage />} />
               <Route path="/admin/access/groups" element={<GroupMappingsPage />} />

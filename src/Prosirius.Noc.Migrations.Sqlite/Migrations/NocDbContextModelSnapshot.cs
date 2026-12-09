@@ -639,6 +639,20 @@ namespace Prosirius.Noc.Migrations.Sqlite.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("AcknowledgedAtSource")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AcknowledgedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("AcknowledgedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ClearedReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("ClearedUtc")
                         .HasColumnType("TEXT");
 
@@ -699,17 +713,142 @@ namespace Prosirius.Noc.Migrations.Sqlite.Migrations
                     b.HasIndex("DeduplicationKey")
                         .IsUnique();
 
-                    b.HasIndex("MonitoringRecordId");
+                    b.HasIndex("MonitoringRecordId", "State");
 
                     b.HasIndex("CustomerId", "State", "Severity");
 
                     b.ToTable("Alarms");
                 });
 
+            modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.DiscoveryChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Decision")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("DiscoveryRunId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("MonitoringRecordId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ParentSourceObjectId")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PreviousAttributesJson")
+                        .HasMaxLength(8000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PreviousDisplayName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProposedAttributesJson")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceObjectId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceObjectKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscoveryRunId");
+
+                    b.ToTable("DiscoveryChanges");
+                });
+
+            modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.DiscoveryRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AppliedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("AppliedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CustomerIntegrationMappingId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ErrorSummary")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("IntegrationInstanceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceTenantId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("StartedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("StartedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IntegrationInstanceId");
+
+                    b.HasIndex("CustomerIntegrationMappingId", "Status");
+
+                    b.ToTable("DiscoveryRuns");
+                });
+
             modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.MonitoringRecord", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AttributesJson")
+                        .IsRequired()
+                        .HasMaxLength(8000)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("CreatedUtc")
@@ -732,11 +871,18 @@ namespace Prosirius.Noc.Migrations.Sqlite.Migrations
                     b.Property<DateTime?>("LastSuccessfulSyncUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ParentSourceObjectId")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("PollingIntervalSeconds")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("ReportedState")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("RetiredUtc")
+                        .HasColumnType("TEXT");
 
                     b.Property<Guid?>("RoomId")
                         .HasColumnType("TEXT");
@@ -751,6 +897,11 @@ namespace Prosirius.Noc.Migrations.Sqlite.Migrations
                     b.Property<string>("SourceObjectId")
                         .IsRequired()
                         .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceObjectKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SourcePlatform")
@@ -782,6 +933,46 @@ namespace Prosirius.Noc.Migrations.Sqlite.Migrations
                         .IsUnique();
 
                     b.ToTable("MonitoringRecords");
+                });
+
+            modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.StateChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ChangedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FromState")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("MonitoringRecordId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceStateText")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ToState")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedUtc");
+
+                    b.HasIndex("MonitoringRecordId", "ChangedUtc");
+
+                    b.ToTable("StateChanges");
                 });
 
             modelBuilder.Entity("Prosirius.Noc.Domain.Operations.AuditEvent", b =>
@@ -1227,6 +1418,30 @@ namespace Prosirius.Noc.Migrations.Sqlite.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.DiscoveryChange", b =>
+                {
+                    b.HasOne("Prosirius.Noc.Domain.Monitoring.DiscoveryRun", null)
+                        .WithMany()
+                        .HasForeignKey("DiscoveryRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.DiscoveryRun", b =>
+                {
+                    b.HasOne("Prosirius.Noc.Domain.Integrations.CustomerIntegrationMapping", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerIntegrationMappingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Prosirius.Noc.Domain.Integrations.IntegrationInstance", null)
+                        .WithMany()
+                        .HasForeignKey("IntegrationInstanceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.MonitoringRecord", b =>
                 {
                     b.HasOne("Prosirius.Noc.Domain.Hierarchy.Customer", null)
@@ -1244,6 +1459,15 @@ namespace Prosirius.Noc.Migrations.Sqlite.Migrations
                         .WithMany()
                         .HasForeignKey("IntegrationInstanceId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.StateChange", b =>
+                {
+                    b.HasOne("Prosirius.Noc.Domain.Monitoring.MonitoringRecord", null)
+                        .WithMany()
+                        .HasForeignKey("MonitoringRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

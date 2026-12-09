@@ -144,7 +144,7 @@ public sealed class RoleAuthorizationTests(NocApiFactory factory) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Integrations_need_an_explicit_privileged_grant_and_can_never_be_enabled_without_a_verified_connector()
+    public async Task Integrations_need_an_explicit_privileged_grant_and_unimplemented_types_can_never_be_enabled()
     {
         var matrix = await _world.Admin.GetJsonAsync<JsonElement>("/api/access/permission-matrix");
         var adminPerms = matrix.EnumerateArray().First(r => r.GetProperty("role").GetString() == "SystemAdministrator")
@@ -155,13 +155,21 @@ public sealed class RoleAuthorizationTests(NocApiFactory factory) : IAsyncLifeti
         try
         {
             using var admin = await factory.SignInAsync("admin");
-            var name = "Utelogy MSP " + Guid.NewGuid().ToString("N")[..6];
-            var instance = await admin.PostJsonAsync<JsonElement>("/api/integrations/instances", new { typeKey = "utelogy", name, isEnabled = false });
+            var name = "XiO " + Guid.NewGuid().ToString("N")[..6];
+            var instance = await admin.PostJsonAsync<JsonElement>("/api/integrations/instances", new { typeKey = "crestron-xio-cloud", name, isEnabled = false });
             Assert.Equal("NotConfigured", instance.GetProperty("healthState").GetString());
             Assert.False(instance.GetProperty("isEnabled").GetBoolean());
 
-            var enable = await admin.PutAsync($"/api/integrations/instances/{instance.GetProperty("id").GetString()}", new { typeKey = "utelogy", name, isEnabled = true });
+            var enable = await admin.PutAsync($"/api/integrations/instances/{instance.GetProperty("id").GetString()}", new { typeKey = "crestron-xio-cloud", name, isEnabled = true });
             Assert.Equal(HttpStatusCode.BadRequest, enable.StatusCode);
+
+            // Utelogy is implemented, but cannot be enabled without an API key secret.
+            var utelogyName = "Utelogy " + Guid.NewGuid().ToString("N")[..6];
+            var utelogy = await admin.PostJsonAsync<JsonElement>("/api/integrations/instances", new { typeKey = "utelogy", name = utelogyName, isEnabled = false });
+            Assert.Equal("Disabled", utelogy.GetProperty("healthState").GetString());
+            var enableUtelogy = await admin.PutAsync($"/api/integrations/instances/{utelogy.GetProperty("id").GetString()}", new { typeKey = "utelogy", name = utelogyName, isEnabled = true });
+            Assert.Equal(HttpStatusCode.BadRequest, enableUtelogy.StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/integrations/instances/{utelogy.GetProperty("id").GetString()}")).StatusCode);
 
             var invented = await admin.PostAsync("/api/integrations/instances", new { typeKey = "my-custom-api", name = "x", isEnabled = false });
             Assert.Equal(HttpStatusCode.BadRequest, invented.StatusCode);

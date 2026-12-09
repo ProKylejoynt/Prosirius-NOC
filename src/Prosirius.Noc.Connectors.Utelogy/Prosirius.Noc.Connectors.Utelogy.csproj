@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Prosirius.Noc.Connectors.Abstractions\Prosirius.Noc.Connectors.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Prosirius.Noc.UnitTests" />
+    <InternalsVisibleTo Include="Prosirius.Noc.IntegrationTests" />
+    <InternalsVisibleTo Include="Prosirius.Noc.LoadHarness" />
+  </ItemGroup>
+</Project>

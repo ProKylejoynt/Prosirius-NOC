@@ -19,7 +19,7 @@ test('sign-in page reports the configured sign-in mode truthfully', async ({ pag
 test('dashboard shows not-configured states instead of fabricated values', async ({ page }) => {
   await signIn(page, 'DEV System Administrator');
   await expect(page.getByText('DEVELOPMENT TEST MODE')).toBeVisible();
-  const status = page.locator('section', { has: page.getByRole('heading', { name: 'Online / offline / warning' }) });
+  const status = page.locator('section', { has: page.getByRole('heading', { name: 'Device status' }) });
   await expect(status.getByText('Not configured')).toBeVisible();
   await expect(status.getByText(/No verified monitoring connector is configured/)).toBeVisible();
   const platforms = page.locator('section', {
@@ -27,6 +27,78 @@ test('dashboard shows not-configured states instead of fabricated values', async
   });
   for (const name of ['Utelogy Cloud', 'Crestron XiO Cloud', 'Yealink YMCS', 'MAXHUB Pivot Plus', 'Zoho Desk']) {
     await expect(platforms.getByRole('cell', { name, exact: true })).toBeVisible();
+  }
+});
+
+test('monitoring pages show truthful empty states and the Utelogy connector status', async ({ page }) => {
+  await signIn(page, 'DEV System Administrator');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Devices' }).click();
+  await expect(page.getByRole('heading', { name: 'Monitored devices' })).toBeVisible();
+  await expect(page.getByText(/No monitoring records/)).toBeVisible();
+  await nav.getByRole('link', { name: 'Alarms' }).click();
+  await expect(page.getByText('No alarms.')).toBeVisible();
+  await nav.getByRole('link', { name: 'Integrations' }).click();
+  const utelogy = page.locator('section', { has: page.getByRole('heading', { name: 'Utelogy Cloud' }) });
+  await expect(utelogy.getByText('Implemented Not Live Verified')).toBeVisible();
+  // Managing connectors and secrets needs privileged permissions that no role has by default.
+  await expect(page.getByText(/requires the IntegrationsManage permission/)).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Secrets' })).toHaveCount(0);
+});
+
+test('a granted administrator configures a Utelogy instance without a key and nothing is contacted', async ({
+  page,
+}) => {
+  await signIn(page, 'DEV System Administrator');
+  // Grant the privileged integration permission for this test only (the default matrix has none).
+  const setPermissions = (extra: string[]) =>
+    page.evaluate(async (add) => {
+      const matrix = (await (await fetch('/api/access/permission-matrix')).json()) as {
+        role: string;
+        permissions: string[];
+      }[];
+      const current = matrix
+        .find((r) => r.role === 'SystemAdministrator')!
+        .permissions.filter((p) => p !== 'IntegrationsManage');
+      const token = (await (await fetch('/api/auth/antiforgery')).json()).token as string;
+      const response = await fetch('/api/access/permission-matrix/SystemAdministrator', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token },
+        body: JSON.stringify({ permissions: [...current, ...add] }),
+      });
+      return response.status;
+    }, extra);
+  expect(await setPermissions(['IntegrationsManage'])).toBe(200);
+  try {
+    await page.goto('/'); // reload so the client picks up the granted permission
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Integrations' }).click();
+    const name = `E2E Utelogy ${Date.now().toString().slice(-6)}`;
+    await page.getByLabel('Instance name *').fill(name);
+    await page.getByRole('button', { name: 'Add instance (disabled)' }).click();
+    await page.getByRole('link', { name }).click();
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+    await expect(page.getByText(/next poll: not scheduled \(disabled\)/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Test connection' })).toBeDisabled();
+    await expect(page.getByText(/has not yet been verified against a live account/)).toBeVisible();
+    await expect(page.getByText(/No customer is mapped/)).toBeVisible();
+
+    // Enabling without a stored key is refused by the server.
+    await page.getByLabel('Enabled (scheduled polling)').check();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+
+    // Undocumented settings are refused too: a non-HTTPS base URL.
+    await page.getByLabel('Enabled (scheduled polling)').uncheck();
+    await page.getByLabel('Base URL').fill('http://portal.utelogy.com');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('alert')).toContainText('baseUrl');
+
+    // Account discovery without a key reports the missing credential (and makes no request to Utelogy).
+    const accounts = page.locator('section', { has: page.getByRole('heading', { name: 'Source accounts' }) });
+    await accounts.getByRole('button', { name: 'Find accounts' }).click();
+    await expect(accounts.getByRole('alert')).toContainText('No Utelogy API key is configured');
+  } finally {
+    expect(await setPermissions([])).toBe(200);
   }
 });
 

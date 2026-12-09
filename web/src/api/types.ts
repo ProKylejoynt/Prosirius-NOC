@@ -117,6 +117,8 @@ export interface DashboardSummary {
     offline: number | null;
     warning: number | null;
     unknown: number | null;
+    /** Present for platforms whose status distinguishes critical faults (e.g. Utelogy alert-derived status). */
+    critical?: number | null;
     monitoringRecords: number;
     oldestCurrentSyncUtc: string | null;
   };
@@ -225,6 +227,10 @@ export interface IntegrationType {
   supportsSourceLinks: boolean;
   verifiedActionCount: number;
   instanceCount: number;
+  minimumPollingIntervalSeconds: number | null;
+  fields: { key: string; displayName: string; appliesTo: string; evidence: string }[] | null;
+  actions: { key: string; displayName: string; evidence: string }[] | null;
+  severityRules: { sourceSeverity: string; severity: string; evidence: string }[] | null;
 }
 
 export interface IntegrationInstance {
@@ -240,6 +246,9 @@ export interface IntegrationInstance {
   consecutiveFailureCount: number;
   lastErrorSummary: string | null;
   statusMessage: string;
+  credentialSecretId: string | null;
+  settingsJson: string;
+  nextRunUtc: string | null;
 }
 
 export interface AuditEvent {
@@ -274,10 +283,179 @@ export interface SystemStatus {
   dataDiskFreeBytes: number | null;
   backupStatus: string;
   restoreTestStatus: string;
+  connectors: ConnectorRunStats[] | null;
+  runningPolls: string[] | null;
+}
+
+export interface ConnectorRunStats {
+  instanceId: string;
+  lastRunUtc: string;
+  lastSucceeded: boolean;
+  lastDurationMs: number;
+  observed: number;
+  updated: number;
+  pendingDiscovery: number;
+  alarmsOpened: number;
+  alarmsCleared: number;
+  totalRuns: number;
+  failedRuns: number;
+  lastError: string | null;
 }
 
 export interface AppSettings {
   defaultPollingIntervalSeconds: number;
   minimumPollingIntervalSeconds: number;
   maximumPollingIntervalSeconds: number;
+}
+
+export interface SecretMetadata {
+  id: string;
+  name: string;
+  purpose: string;
+  version: number;
+  updatedUtc: string;
+}
+
+export interface ConnectionTestResult {
+  succeeded: boolean;
+  summary: string;
+}
+
+export interface DiscoveredTenant {
+  sourceTenantId: string;
+  displayName: string;
+  mappingId: string | null;
+}
+
+export interface CustomerMapping {
+  id: string;
+  integrationInstanceId: string;
+  customerId: string;
+  customerName: string;
+  sourceTenantReference: string;
+  sourceTenantDisplayName: string | null;
+  isVerified: boolean;
+  verifiedUtc: string | null;
+  pollingIntervalSeconds: number | null;
+  monitoringRecords: number;
+}
+
+export interface JobExecution {
+  id: string;
+  startedUtc: string;
+  finishedUtc: string | null;
+  outcome: string;
+  summary: string | null;
+}
+
+export interface DiscoveryChange {
+  id: string;
+  kind: 'Add' | 'Update' | 'Remove';
+  sourceObjectId: string;
+  sourceObjectKind: string;
+  parentSourceObjectId: string | null;
+  displayName: string;
+  previousDisplayName: string | null;
+  proposedAttributes: Record<string, string>;
+  previousAttributes: Record<string, string> | null;
+  decision: string;
+}
+
+export interface DiscoveryRun {
+  id: string;
+  integrationInstanceId: string;
+  mappingId: string;
+  customerId: string;
+  sourceTenantId: string;
+  status: 'PendingReview' | 'Applied' | 'Superseded' | 'Failed';
+  startedUtc: string;
+  appliedUtc: string | null;
+  notes: string | null;
+  additions: number;
+  updates: number;
+  removals: number;
+  changes: DiscoveryChange[] | null;
+}
+
+export interface MonitoringRecord {
+  id: string;
+  customerId: string;
+  customerName: string;
+  sourcePlatform: string;
+  platformDisplayName: string;
+  integrationInstanceId: string;
+  integrationInstanceName: string;
+  sourceTenantId: string;
+  sourceObjectId: string;
+  sourceObjectKind: string;
+  displayName: string;
+  effectiveState: string;
+  isCurrent: boolean;
+  stateReason: string | null;
+  sourceStateText: string | null;
+  lastSuccessfulSyncUtc: string | null;
+  pollingIntervalSeconds: number | null;
+  activeAlarms: number;
+  attributes: Record<string, string>;
+  sourceLink: string | null;
+}
+
+export interface Alarm {
+  id: string;
+  customerId: string;
+  customerName: string;
+  monitoringRecordId: string;
+  recordName: string;
+  sourcePlatform: string;
+  platformDisplayName: string;
+  sourceAlarmId: string;
+  severity: string;
+  sourceSeverity: string;
+  severityMappingEvidence: string;
+  state: string;
+  summary: string;
+  raisedUtc: string;
+  clearedUtc: string | null;
+  clearedReason: string | null;
+  acknowledgedAtSource: boolean;
+  acknowledgedBy: string | null;
+  acknowledgedUtc: string | null;
+  isCurrent: boolean;
+  canAcknowledge: boolean;
+}
+
+export interface StateChange {
+  changedUtc: string;
+  fromState: string;
+  toState: string;
+  sourceStateText: string | null;
+}
+
+export interface MonitoringRecordDetail {
+  record: MonitoringRecord;
+  alarms: Alarm[];
+  fallbackHistory: StateChange[];
+  sourceAlarmHistoryAvailable: boolean;
+}
+
+export interface SourceAlarmHistory {
+  availability: string;
+  message: string | null;
+  fromUtc: string;
+  toUtc: string;
+  items: {
+    sourceAlarmId: string;
+    sourceSeverity: string;
+    severity: string | null;
+    summary: string;
+    raisedUtc: string;
+    clearedUtc: string | null;
+    isActive: boolean;
+    acknowledged: boolean;
+  }[];
+}
+
+export interface SourceActionResult {
+  succeeded: boolean;
+  summary: string;
 }

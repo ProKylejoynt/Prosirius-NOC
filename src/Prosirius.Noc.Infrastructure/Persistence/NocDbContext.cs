@@ -34,6 +34,9 @@ public sealed class NocDbContext(DbContextOptions<NocDbContext> options, ICustom
     public DbSet<CustomerIntegrationMapping> CustomerIntegrationMappings => Set<CustomerIntegrationMapping>();
     public DbSet<MonitoringRecord> MonitoringRecords => Set<MonitoringRecord>();
     public DbSet<Alarm> Alarms => Set<Alarm>();
+    public DbSet<StateChange> StateChanges => Set<StateChange>();
+    public DbSet<DiscoveryRun> DiscoveryRuns => Set<DiscoveryRun>();
+    public DbSet<DiscoveryChange> DiscoveryChanges => Set<DiscoveryChange>();
     public DbSet<DashboardLayout> DashboardLayouts => Set<DashboardLayout>();
     public DbSet<DisplayPlaylist> DisplayPlaylists => Set<DisplayPlaylist>();
     public DbSet<BrandingSettings> Branding => Set<BrandingSettings>();
@@ -62,6 +65,9 @@ public sealed class NocDbContext(DbContextOptions<NocDbContext> options, ICustom
         modelBuilder.Entity<CustomerIntegrationMapping>().HasQueryFilter(e => ScopeIsUnrestricted || ScopeCustomerIds.Contains(e.CustomerId));
         modelBuilder.Entity<MonitoringRecord>().HasQueryFilter(e => ScopeIsUnrestricted || ScopeCustomerIds.Contains(e.CustomerId));
         modelBuilder.Entity<Alarm>().HasQueryFilter(e => ScopeIsUnrestricted || ScopeCustomerIds.Contains(e.CustomerId));
+        modelBuilder.Entity<StateChange>().HasQueryFilter(e => ScopeIsUnrestricted || ScopeCustomerIds.Contains(e.CustomerId));
+        modelBuilder.Entity<DiscoveryRun>().HasQueryFilter(e => ScopeIsUnrestricted || ScopeCustomerIds.Contains(e.CustomerId));
+        modelBuilder.Entity<DiscoveryChange>().HasQueryFilter(e => ScopeIsUnrestricted || ScopeCustomerIds.Contains(e.CustomerId));
         modelBuilder.Entity<ReportDefinition>().HasQueryFilter(e => ScopeIsUnrestricted || ScopeCustomerIds.Contains(e.CustomerId));
     }
 

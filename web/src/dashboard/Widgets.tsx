@@ -13,6 +13,18 @@ function Metric({ label, value }: { label: string; value: number }) {
   );
 }
 
+/** Shown above the dashboard while any enabled monitoring platform cannot be reached, so stale data is never mistaken for current. */
+export function DisconnectedBanner({ summary }: { summary: DashboardSummary }) {
+  const down = summary.platforms.filter((p) => p.health === 'Disconnected');
+  if (down.length === 0) return null;
+  return (
+    <div className="error" role="alert">
+      <strong>Monitoring platform disconnected:</strong> {down.map((p) => p.displayName).join(', ')}. Its devices show
+      Unknown and are excluded from status totals until the next successful poll. {down[0]!.message}
+    </div>
+  );
+}
+
 export function HierarchyTotalsWidget({ summary }: { summary: DashboardSummary }) {
   const t = summary.totals;
   return (
@@ -34,12 +46,16 @@ export function DeviceStatusWidget({ summary }: { summary: DashboardSummary }) {
     <>
       <div className="metrics">
         <Metric label="Online" value={s.online} />
+        {s.critical !== undefined && s.critical !== null && <Metric label="Critical" value={s.critical} />}
         <Metric label="Offline" value={s.offline ?? 0} />
         <Metric label="Warning" value={s.warning ?? 0} />
         <Metric label="Unknown / stale" value={s.unknown ?? 0} />
       </div>
       <p className="muted">
-        Oldest current sync: {formatUtc(s.oldestCurrentSyncUtc)}. Stale records are excluded from totals.
+        {s.monitoringRecords.toLocaleString('en-ZA')} monitored records. Oldest current sync:{' '}
+        {formatUtc(s.oldestCurrentSyncUtc)}. Stale records count as unknown. Status comes only from connected platforms;
+        Utelogy status is derived from its active alerts (it reports no online/offline state).{' '}
+        <Link to="/monitoring">View devices</Link>
       </p>
     </>
   );
@@ -55,6 +71,9 @@ export function CriticalAlarmsWidget({ summary }: { summary: DashboardSummary })
       <Metric label="Critical" value={a.critical} />
       <Metric label="Warning" value={a.warning ?? 0} />
       <Metric label="Information" value={a.information ?? 0} />
+      <p className="muted small">
+        <Link to="/alarms">View alarms</Link>
+      </p>
     </div>
   );
 }

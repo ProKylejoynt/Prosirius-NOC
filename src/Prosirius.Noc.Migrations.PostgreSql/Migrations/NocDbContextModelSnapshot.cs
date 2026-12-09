@@ -644,6 +644,20 @@ namespace Prosirius.Noc.Migrations.PostgreSql.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AcknowledgedAtSource")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("AcknowledgedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("AcknowledgedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ClearedReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTime?>("ClearedUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -704,11 +718,131 @@ namespace Prosirius.Noc.Migrations.PostgreSql.Migrations
                     b.HasIndex("DeduplicationKey")
                         .IsUnique();
 
-                    b.HasIndex("MonitoringRecordId");
+                    b.HasIndex("MonitoringRecordId", "State");
 
                     b.HasIndex("CustomerId", "State", "Severity");
 
                     b.ToTable("Alarms");
+                });
+
+            modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.DiscoveryChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Decision")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("DiscoveryRunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("MonitoringRecordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ParentSourceObjectId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("PreviousAttributesJson")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
+
+                    b.Property<string>("PreviousDisplayName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ProposedAttributesJson")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
+
+                    b.Property<string>("SourceObjectId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("SourceObjectKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscoveryRunId");
+
+                    b.ToTable("DiscoveryChanges");
+                });
+
+            modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.DiscoveryRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AppliedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AppliedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CustomerIntegrationMappingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ErrorSummary")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("IntegrationInstanceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceTenantId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid?>("StartedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("StartedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IntegrationInstanceId");
+
+                    b.HasIndex("CustomerIntegrationMappingId", "Status");
+
+                    b.ToTable("DiscoveryRuns");
                 });
 
             modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.MonitoringRecord", b =>
@@ -716,6 +850,11 @@ namespace Prosirius.Noc.Migrations.PostgreSql.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("AttributesJson")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
 
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone");
@@ -737,11 +876,18 @@ namespace Prosirius.Noc.Migrations.PostgreSql.Migrations
                     b.Property<DateTime?>("LastSuccessfulSyncUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ParentSourceObjectId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<int?>("PollingIntervalSeconds")
                         .HasColumnType("integer");
 
                     b.Property<int>("ReportedState")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("RetiredUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid?>("RoomId")
                         .HasColumnType("uuid");
@@ -757,6 +903,11 @@ namespace Prosirius.Noc.Migrations.PostgreSql.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
+
+                    b.Property<string>("SourceObjectKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("SourcePlatform")
                         .IsRequired()
@@ -787,6 +938,46 @@ namespace Prosirius.Noc.Migrations.PostgreSql.Migrations
                         .IsUnique();
 
                     b.ToTable("MonitoringRecords");
+                });
+
+            modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.StateChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ChangedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("FromState")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("MonitoringRecordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceStateText")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("ToState")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedUtc");
+
+                    b.HasIndex("MonitoringRecordId", "ChangedUtc");
+
+                    b.ToTable("StateChanges");
                 });
 
             modelBuilder.Entity("Prosirius.Noc.Domain.Operations.AuditEvent", b =>
@@ -1234,6 +1425,30 @@ namespace Prosirius.Noc.Migrations.PostgreSql.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.DiscoveryChange", b =>
+                {
+                    b.HasOne("Prosirius.Noc.Domain.Monitoring.DiscoveryRun", null)
+                        .WithMany()
+                        .HasForeignKey("DiscoveryRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.DiscoveryRun", b =>
+                {
+                    b.HasOne("Prosirius.Noc.Domain.Integrations.CustomerIntegrationMapping", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerIntegrationMappingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Prosirius.Noc.Domain.Integrations.IntegrationInstance", null)
+                        .WithMany()
+                        .HasForeignKey("IntegrationInstanceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.MonitoringRecord", b =>
                 {
                     b.HasOne("Prosirius.Noc.Domain.Hierarchy.Customer", null)
@@ -1251,6 +1466,15 @@ namespace Prosirius.Noc.Migrations.PostgreSql.Migrations
                         .WithMany()
                         .HasForeignKey("IntegrationInstanceId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Prosirius.Noc.Domain.Monitoring.StateChange", b =>
+                {
+                    b.HasOne("Prosirius.Noc.Domain.Monitoring.MonitoringRecord", null)
+                        .WithMany()
+                        .HasForeignKey("MonitoringRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

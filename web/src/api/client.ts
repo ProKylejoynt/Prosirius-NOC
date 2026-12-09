@@ -4,17 +4,20 @@ export class ApiError extends Error {
   readonly status: number;
   readonly errors: Record<string, string[]>;
   readonly correlationId: string | null;
+  readonly detail: string | null;
 
   constructor(
     status: number,
     title: string,
     errors: Record<string, string[]> = {},
     correlationId: string | null = null,
+    detail: string | null = null,
   ) {
     super(title);
     this.status = status;
     this.errors = errors;
     this.correlationId = correlationId;
+    this.detail = detail;
   }
 
   /** A user-facing message; never includes server internals. */
@@ -22,7 +25,8 @@ export class ApiError extends Error {
     if (this.status === 403) return 'You do not have permission to do that.';
     if (this.status === 404) return 'Not found, or outside your assigned customers.';
     const fieldErrors = Object.entries(this.errors).map(([field, messages]) => `${field}: ${messages.join(' ')}`);
-    const base = fieldErrors.length > 0 ? fieldErrors.join(' · ') : this.message;
+    const base =
+      fieldErrors.length > 0 ? fieldErrors.join(' · ') : this.detail ? `${this.message} ${this.detail}` : this.message;
     return this.correlationId ? `${base} (ref ${this.correlationId})` : base;
   }
 }
@@ -62,7 +66,7 @@ export async function request<T>(
   });
 
   if (!response.ok) {
-    let problem: { title?: string; errors?: Record<string, string[]>; correlationId?: string } = {};
+    let problem: { title?: string; detail?: string; errors?: Record<string, string[]>; correlationId?: string } = {};
     try {
       problem = await response.json();
     } catch {
@@ -73,6 +77,7 @@ export async function request<T>(
       problem.title ?? `Request failed (${response.status})`,
       problem.errors ?? {},
       problem.correlationId ?? response.headers.get('X-Correlation-ID'),
+      problem.detail ?? null,
     );
   }
 

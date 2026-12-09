@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { api } from '../../api/client';
 import type {
   AppSettings,
@@ -50,9 +51,10 @@ export function IntegrationsPage() {
     <>
       <PageHeader title="Integrations" />
       <p className="notice">
-        No connector has been implemented yet. Each connector is built only from verified, current vendor documentation
-        (see the evidence document per platform). Until then every platform is <strong>Not configured</strong> and
-        collects no data.
+        Each connector is built only from current vendor documentation (see the evidence document per platform).
+        Platforms without an implementation stay <strong>Not configured</strong> and collect no data. An implemented
+        connector collects nothing until it has a stored credential, a verified customer mapping, approved discovery and
+        is enabled.
       </p>
       <ErrorMessage error={error ?? types.error ?? instances.error} />
       {!types.data ? (
@@ -63,7 +65,16 @@ export function IntegrationsPage() {
             <section key={t.key} className="card widget size-medium">
               <h2>{t.displayName}</h2>
               <p>
-                <StatusBadge state="NotConfigured" label={humanise(t.implementationStatus)} />
+                <StatusBadge
+                  state={
+                    t.implementationStatus === 'LiveVerified'
+                      ? 'Healthy'
+                      : t.implementationStatus === 'NotImplemented'
+                        ? 'NotConfigured'
+                        : 'Warning'
+                  }
+                  label={humanise(t.implementationStatus)}
+                />
               </p>
               <p className="muted small">
                 {humanise(t.kind)} connector · evidence: <code>{t.evidenceDocument}</code> · verified actions:{' '}
@@ -75,10 +86,28 @@ export function IntegrationsPage() {
                   {t.capabilities.map((c) => (
                     <li key={c.category}>
                       {humanise(c.category)}: <strong>{c.support}</strong>
+                      {c.evidence && <span className="muted"> — {c.evidence}</span>}
                     </li>
                   ))}
                 </ul>
               </details>
+              {t.severityRules && t.severityRules.length > 0 && (
+                <details>
+                  <summary>Severity mapping</summary>
+                  <ul className="small">
+                    {t.severityRules.map((r) => (
+                      <li key={r.sourceSeverity}>
+                        {r.sourceSeverity} → <strong>{r.severity}</strong> <span className="muted">({r.evidence})</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {t.actions && t.actions.length > 0 && (
+                <p className="muted small">
+                  Remote actions: {t.actions.map((a) => a.displayName).join(', ')} (requires RemoteActionsExecute)
+                </p>
+              )}
             </section>
           ))}
         </div>
@@ -120,7 +149,10 @@ export function IntegrationsPage() {
           <tbody>
             {instances.data.map((i) => (
               <tr key={i.id}>
-                <td>{i.name}</td>
+                <td>
+                  <Link to={`/admin/integrations/${i.id}`}>{i.name}</Link>
+                  {!i.isEnabled && <div className="muted small">Disabled</div>}
+                </td>
                 <td>{i.typeKey}</td>
                 <td>
                   <StatusBadge
@@ -129,7 +161,10 @@ export function IntegrationsPage() {
                   />
                   <div className="muted small">{i.statusMessage}</div>
                 </td>
-                <td>{i.pollingIntervalSeconds ? `${i.pollingIntervalSeconds}s` : 'Default'}</td>
+                <td>
+                  {i.pollingIntervalSeconds ? `${i.pollingIntervalSeconds}s` : 'Default'}
+                  <div className="muted small">Last success {formatUtc(i.lastSuccessUtc)}</div>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -430,7 +465,7 @@ export function SystemStatusPage() {
         <dt>Scheduler</dt>
         <dd>
           <StatusBadge state={s.schedulerHealthy ? 'Healthy' : 'Warning'} /> last tick{' '}
-          {formatUtc(s.schedulerLastTickUtc)}
+          {formatUtc(s.schedulerLastTickUtc)} · {s.runningPolls?.length ?? 0} poll(s) running
         </dd>
         <dt>Last backup</dt>
         <dd>
@@ -441,6 +476,49 @@ export function SystemStatusPage() {
           <StatusBadge state="NotConfigured" label={s.restoreTestStatus} />
         </dd>
       </dl>
+      <h2>Connector polling (since last restart)</h2>
+      {!s.connectors || s.connectors.length === 0 ? (
+        <p className="muted">No connector has polled since the service started.</p>
+      ) : (
+        <table className="table compact">
+          <thead>
+            <tr>
+              <th scope="col">Instance</th>
+              <th scope="col">Last run</th>
+              <th scope="col">Duration</th>
+              <th scope="col">Observed / updated</th>
+              <th scope="col">Alarms opened / cleared</th>
+              <th scope="col">Runs (failed)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.connectors.map((c) => (
+              <tr key={c.instanceId}>
+                <td>
+                  <Link to={`/admin/integrations/${c.instanceId}`}>{c.instanceId.slice(0, 8)}</Link>
+                </td>
+                <td>
+                  <StatusBadge state={c.lastSucceeded ? 'Success' : 'Failure'} /> {formatUtc(c.lastRunUtc)}
+                  {c.lastError && <div className="muted small">{c.lastError}</div>}
+                </td>
+                <td>{(c.lastDurationMs / 1000).toFixed(1)} s</td>
+                <td>
+                  {c.observed} / {c.updated}
+                  {c.pendingDiscovery > 0 && (
+                    <div className="muted small">{c.pendingDiscovery} awaiting discovery review</div>
+                  )}
+                </td>
+                <td>
+                  {c.alarmsOpened} / {c.alarmsCleared}
+                </td>
+                <td>
+                  {c.totalRuns} ({c.failedRuns})
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </>
   );
 }

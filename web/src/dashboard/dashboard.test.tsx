@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 import type { DashboardSummary, WidgetPlacement } from '../api/types';
 import { StatusBadge } from '../components/Common';
 import { completeLayout, moveWidget, nextViewIndex, resizeWidget, toggleWidget } from './layout';
-import { renderWidget } from './Widgets';
+import { DisconnectedBanner, renderWidget } from './Widgets';
 
 const notConfigured = { state: 'NotConfigured' as const, reason: 'No verified monitoring connector is configured.' };
 
@@ -70,6 +70,25 @@ describe('dashboard widgets with no configured connector', () => {
     expect(screen.getByText(/awaiting verified vendor documentation/)).toBeInTheDocument();
   });
 
+  it('shows a critical tile only when the server reports critical counts', () => {
+    const live: DashboardSummary = {
+      ...emptySummary,
+      deviceStatus: {
+        availability: { state: 'Available', reason: null },
+        online: 4,
+        offline: 0,
+        warning: 1,
+        unknown: 0,
+        critical: 2,
+        monitoringRecords: 7,
+        oldestCurrentSyncUtc: '2026-12-08T07:59:00Z',
+      },
+    };
+    renderKind('DeviceStatusCounts', live);
+    expect(screen.getByText('Critical').previousSibling).toHaveTextContent('2');
+    expect(screen.getByText(/derived from its active alerts/)).toBeInTheDocument();
+  });
+
   it('shows live counts only when the server marks them available', () => {
     const live: DashboardSummary = {
       ...emptySummary,
@@ -86,6 +105,30 @@ describe('dashboard widgets with no configured connector', () => {
     renderKind('DeviceStatusCounts', live);
     expect(screen.getByText('Online').previousSibling).toHaveTextContent('7');
     expect(screen.getByText('Unknown / stale').previousSibling).toHaveTextContent('3');
+  });
+});
+
+describe('disconnected banner', () => {
+  it('warns when an enabled platform is disconnected and stays hidden otherwise', () => {
+    const { container } = render(<DisconnectedBanner summary={emptySummary} />);
+    expect(container).toBeEmptyDOMElement();
+    const down: DashboardSummary = {
+      ...emptySummary,
+      platforms: [
+        {
+          typeKey: 'utelogy',
+          displayName: 'Utelogy Cloud',
+          implementationStatus: 'ImplementedNotLiveVerified',
+          instances: 1,
+          enabled: 1,
+          health: 'Disconnected',
+          lastSuccessUtc: null,
+          message: 'Last poll failed.',
+        },
+      ],
+    };
+    render(<DisconnectedBanner summary={down} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Monitoring platform disconnected: Utelogy Cloud/);
   });
 });
 

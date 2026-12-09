@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Prosirius.Noc.Application.Audit;
 using Prosirius.Noc.Application.Common;
@@ -11,9 +12,14 @@ using Prosirius.Noc.Domain.Settings;
 namespace Prosirius.Noc.Application.Integrations;
 
 public sealed record CapabilityDto(string Category, string Support, string? Evidence);
-public sealed record IntegrationTypeDto(string Key, string DisplayName, string Kind, string ImplementationStatus, string EvidenceDocument, IReadOnlyList<CapabilityDto> Capabilities, bool SupportsSourceLinks, int VerifiedActionCount, int InstanceCount);
-public sealed record IntegrationInstanceDto(Guid Id, string TypeKey, string Name, bool IsEnabled, bool HasCredential, int? PollingIntervalSeconds, string HealthState, DateTime? LastSuccessUtc, DateTime? LastAttemptUtc, int ConsecutiveFailureCount, string? LastErrorSummary, string StatusMessage);
-public sealed record IntegrationInstanceRequest(string TypeKey, string Name, bool IsEnabled, int? PollingIntervalSeconds, Guid? CredentialSecretId);
+public sealed record FieldDto(string Key, string DisplayName, string AppliesTo, string Evidence);
+public sealed record ActionDto(string Key, string DisplayName, string Evidence);
+public sealed record SeverityRuleDto(string SourceSeverity, string Severity, string Evidence);
+public sealed record IntegrationTypeDto(string Key, string DisplayName, string Kind, string ImplementationStatus, string EvidenceDocument, IReadOnlyList<CapabilityDto> Capabilities, bool SupportsSourceLinks, int VerifiedActionCount, int InstanceCount,
+    int? MinimumPollingIntervalSeconds = null, IReadOnlyList<FieldDto>? Fields = null, IReadOnlyList<ActionDto>? Actions = null, IReadOnlyList<SeverityRuleDto>? SeverityRules = null);
+public sealed record IntegrationInstanceDto(Guid Id, string TypeKey, string Name, bool IsEnabled, bool HasCredential, int? PollingIntervalSeconds, string HealthState, DateTime? LastSuccessUtc, DateTime? LastAttemptUtc, int ConsecutiveFailureCount, string? LastErrorSummary, string StatusMessage,
+    Guid? CredentialSecretId = null, string SettingsJson = "{}", DateTime? NextRunUtc = null);
+public sealed record IntegrationInstanceRequest(string TypeKey, string Name, bool IsEnabled, int? PollingIntervalSeconds, Guid? CredentialSecretId, JsonElement? Settings = null);
 public sealed record SecretMetadataDto(Guid Id, string Name, string Purpose, int Version, DateTime UpdatedUtc);
 public sealed record SecretWriteRequest(string Name, string Purpose, string Value);
 
@@ -21,7 +27,7 @@ public sealed record SecretWriteRequest(string Name, string Purpose, string Valu
 /// Administration of connector-type catalog and integration instances. Instances of types without a verified
 /// implementation are kept NotConfigured and cannot be enabled, so nothing is ever represented as live.
 /// </summary>
-public sealed class IntegrationService(INocDbContext db, IConnectorCatalog catalog, IAuditWriter audit)
+public sealed class IntegrationService(INocDbContext db, IConnectorCatalog catalog, IAuditWriter audit, TimeProvider clock)
 {
     public async Task<IReadOnlyList<IntegrationTypeDto>> ListTypesAsync(CancellationToken ct)
     {
@@ -35,7 +41,11 @@ public sealed class IntegrationService(INocDbContext db, IConnectorCatalog catal
             m.Capabilities.Select(c => new CapabilityDto(c.Category.ToString(), c.Support.ToString(), c.Evidence)).ToList(),
             m.SupportsSourceLinks,
             m.VerifiedActions.Count,
-            counts.GetValueOrDefault(m.TypeKey))).ToList();
+            counts.GetValueOrDefault(m.TypeKey),
+            m.MinimumPollingIntervalSeconds,
+            m.Fields.Select(f => new FieldDto(f.Key, f.DisplayName, f.AppliesTo, f.Evidence)).ToList(),
+            m.VerifiedActions.Select(a => new ActionDto(a.ActionKey, a.DisplayName, a.Evidence)).ToList(),
+            m.Severities.Select(r => new SeverityRuleDto(r.SourceSeverity, r.Severity.ToString(), r.Evidence)).ToList())).ToList();
     }
 
     public async Task<IReadOnlyList<IntegrationInstanceDto>> ListInstancesAsync(CancellationToken ct)
@@ -47,6 +57,11 @@ public sealed class IntegrationService(INocDbContext db, IConnectorCatalog catal
     public async Task<IntegrationInstanceDto> CreateInstanceAsync(IntegrationInstanceRequest request, CancellationToken ct)
     {
         var manifest = await ValidateInstanceAsync(request, ct);
+        if (request.IsEnabled)
+        {
+            throw new DomainValidationException("isEnabled", "Create the instance first, test the connection, then enable it.");
+        }
+
         var instance = new IntegrationInstance
         {
             TypeKey = manifest.TypeKey,
@@ -54,7 +69,8 @@ public sealed class IntegrationService(INocDbContext db, IConnectorCatalog catal
             IsEnabled = false,
             PollingIntervalSeconds = request.PollingIntervalSeconds,
             CredentialSecretId = request.CredentialSecretId,
-            HealthState = IntegrationHealthState.NotConfigured,
+            SettingsJson = SettingsText(request),
+            HealthState = catalog.GetImplementation(manifest.TypeKey) is null ? IntegrationHealthState.NotConfigured : IntegrationHealthState.Disabled,
         };
         db.IntegrationInstances.Add(instance);
         audit.Stage(new AuditEntry(AuditCategories.Integration, "instance.create", AuditOutcome.Success, "IntegrationInstance", instance.Id.ToString(), null, new { instance.TypeKey, instance.Name, instance.PollingIntervalSeconds, hasCredential = instance.CredentialSecretId.HasValue }));
@@ -71,12 +87,32 @@ public sealed class IntegrationService(INocDbContext db, IConnectorCatalog catal
         }
 
         await ValidateInstanceAsync(request, ct);
-        var before = new { instance.Name, instance.IsEnabled, instance.PollingIntervalSeconds, hasCredential = instance.CredentialSecretId.HasValue };
+        var before = new { instance.Name, instance.IsEnabled, instance.PollingIntervalSeconds, hasCredential = instance.CredentialSecretId.HasValue, settings = instance.SettingsJson };
+        var wasEnabled = instance.IsEnabled;
         instance.Name = request.Name.Trim();
         instance.IsEnabled = request.IsEnabled;
         instance.PollingIntervalSeconds = request.PollingIntervalSeconds;
         instance.CredentialSecretId = request.CredentialSecretId;
-        audit.Stage(new AuditEntry(AuditCategories.Integration, "instance.update", AuditOutcome.Success, "IntegrationInstance", id.ToString(), null, new { before, after = new { instance.Name, instance.IsEnabled, instance.PollingIntervalSeconds, hasCredential = instance.CredentialSecretId.HasValue } }));
+        if (request.Settings is { ValueKind: JsonValueKind.Object })
+        {
+            instance.SettingsJson = SettingsText(request);
+        }
+
+        if (instance.IsEnabled && !wasEnabled)
+        {
+            // Unknown until the first successful poll; the scheduler picks the instance up at its next tick.
+            instance.HealthState = IntegrationHealthState.Unknown;
+            instance.LastErrorSummary = null;
+            instance.ConsecutiveFailureCount = 0;
+            instance.NextRunUtc = clock.GetUtcNow().UtcDateTime;
+        }
+        else if (!instance.IsEnabled && catalog.GetImplementation(instance.TypeKey) is not null)
+        {
+            instance.HealthState = IntegrationHealthState.Disabled;
+            instance.NextRunUtc = null;
+        }
+
+        audit.Stage(new AuditEntry(AuditCategories.Integration, "instance.update", AuditOutcome.Success, "IntegrationInstance", id.ToString(), null, new { before, after = new { instance.Name, instance.IsEnabled, instance.PollingIntervalSeconds, hasCredential = instance.CredentialSecretId.HasValue, settings = instance.SettingsJson } }));
         await db.SaveChangesAsync(ct);
         return ToDto(instance);
     }
@@ -110,18 +146,47 @@ public sealed class IntegrationService(INocDbContext db, IConnectorCatalog catal
             throw new DomainValidationException("credentialSecretId", "Unknown secret reference.");
         }
 
+        if (request.Settings is { } settings && settings.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null or JsonValueKind.Undefined))
+        {
+            throw new DomainValidationException("settings", "Settings must be a JSON object.");
+        }
+
+        if (catalog.GetImplementation(manifest.TypeKey) is { } connector)
+        {
+            var errors = connector.ValidateSettings(SettingsText(request));
+            if (errors.Count > 0)
+            {
+                throw new DomainValidationException(errors.ToDictionary(e => "settings." + e.Key, e => e.Value));
+            }
+
+            if (request.IsEnabled && request.CredentialSecretId is null)
+            {
+                throw new DomainValidationException("credentialSecretId", "Select the API key secret before enabling the instance.");
+            }
+        }
+
         return manifest;
     }
+
+    private static string SettingsText(IntegrationInstanceRequest request) =>
+        request.Settings is { ValueKind: JsonValueKind.Object } settings ? settings.GetRawText() : "{}";
 
     private IntegrationInstanceDto ToDto(IntegrationInstance i)
     {
         var implemented = catalog.GetImplementation(i.TypeKey) is not null;
         var message = !implemented
             ? "Not configured: no connector has been implemented from verified vendor documentation. No data is collected."
-            : !i.IsEnabled ? "Disabled." : i.HealthState.ToString();
+            : !i.IsEnabled ? (i.CredentialSecretId is null ? "Disabled. Select the API key secret, test the connection, then enable." : "Disabled.")
+            : i.HealthState switch
+            {
+                IntegrationHealthState.Disconnected => "Integration disconnected — device status is unknown until it recovers.",
+                IntegrationHealthState.Degraded => "Polling succeeded but some source items were skipped (see last error summary).",
+                IntegrationHealthState.Unknown => "Enabled; waiting for the first successful poll.",
+                _ => i.HealthState.ToString(),
+            };
         return new IntegrationInstanceDto(i.Id, i.TypeKey, i.Name, i.IsEnabled, i.CredentialSecretId.HasValue, i.PollingIntervalSeconds,
-            implemented ? i.HealthState.ToString() : nameof(IntegrationHealthState.NotConfigured),
-            i.LastSuccessUtc, i.LastAttemptUtc, i.ConsecutiveFailureCount, i.LastErrorSummary, message);
+            !implemented ? nameof(IntegrationHealthState.NotConfigured) : i.IsEnabled ? i.HealthState.ToString() : nameof(IntegrationHealthState.Disabled),
+            i.LastSuccessUtc, i.LastAttemptUtc, i.ConsecutiveFailureCount, i.LastErrorSummary, message, i.CredentialSecretId, i.SettingsJson, i.NextRunUtc);
     }
 }
 

@@ -30,6 +30,9 @@ public interface INocDbContext
     DbSet<CustomerIntegrationMapping> CustomerIntegrationMappings { get; }
     DbSet<MonitoringRecord> MonitoringRecords { get; }
     DbSet<Alarm> Alarms { get; }
+    DbSet<StateChange> StateChanges { get; }
+    DbSet<DiscoveryRun> DiscoveryRuns { get; }
+    DbSet<DiscoveryChange> DiscoveryChanges { get; }
     DbSet<DashboardLayout> DashboardLayouts { get; }
     DbSet<DisplayPlaylist> DisplayPlaylists { get; }
     DbSet<BrandingSettings> Branding { get; }

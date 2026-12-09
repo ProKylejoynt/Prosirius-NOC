@@ -53,6 +53,9 @@ public enum LiveState
     Online = 1,
     Offline = 2,
     Warning = 3,
+
+    /// <summary>The source reports a critical fault on the object (distinct from Offline, which means unreachable).</summary>
+    Critical = 4,
 }
 
 /// <summary>Normalised Prosirius severities. The original source severity is always retained beside it.</summary>
@@ -96,6 +99,18 @@ public sealed class MonitoringRecord : Entity, ICustomerOwned
     public string SourceObjectId { get; set; } = string.Empty;
 
     public string DisplayName { get; set; } = string.Empty;
+
+    /// <summary>Kind of source object within its platform (for example asset or room). Not part of identity.</summary>
+    public string SourceObjectKind { get; set; } = "device";
+
+    /// <summary>Source object id of the containing object (for example the room of an asset), when documented.</summary>
+    public string? ParentSourceObjectId { get; set; }
+
+    /// <summary>Administrator-selected, documented source fields as a JSON object of strings. Nothing else is stored.</summary>
+    public string AttributesJson { get; set; } = "{}";
+
+    /// <summary>Set when an approved discovery review removed the object; retired records are not polled or counted.</summary>
+    public DateTime? RetiredUtc { get; set; }
 
     /// <summary>Last live state reported by the source. Only treat as current via <see cref="LiveStateEvaluator"/>.</summary>
     public LiveState ReportedState { get; set; } = LiveState.Unknown;
@@ -149,6 +164,13 @@ public sealed class Alarm : Entity, ICustomerOwned
     public DateTime? ClearedUtc { get; set; }
     public int NotificationCount { get; set; } = 1;
 
+    /// <summary>Why the alarm was cleared (for example cleared at source, or no longer reported by the source).</summary>
+    public string? ClearedReason { get; set; }
+
+    public bool AcknowledgedAtSource { get; set; }
+    public string? AcknowledgedBy { get; set; }
+    public DateTime? AcknowledgedUtc { get; set; }
+
     /// <summary>Deterministic key: platform, instance, tenant, source object and source alarm id.</summary>
     public static string BuildDeduplicationKey(SourceIdentity record, string sourceAlarmId)
     {
@@ -167,4 +189,76 @@ public sealed class Alarm : Entity, ICustomerOwned
     }
 
     private static string Escape(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("|", "\\|", StringComparison.Ordinal);
+}
+
+/// <summary>
+/// Local fallback history: one row per change of a record's reported state. Kept for 90 days only, and only for
+/// sources that cannot supply availability history themselves.
+/// </summary>
+public sealed class StateChange : Entity, ICustomerOwned
+{
+    public const int RetentionDays = 90;
+
+    public Guid CustomerId { get; set; }
+    public Guid MonitoringRecordId { get; set; }
+    public LiveState FromState { get; set; }
+    public LiveState ToState { get; set; }
+    public string? SourceStateText { get; set; }
+    public DateTime ChangedUtc { get; set; }
+}
+
+public enum DiscoveryRunStatus
+{
+    PendingReview = 0,
+    Applied = 1,
+    Superseded = 2,
+    Failed = 3,
+}
+
+public enum DiscoveryChangeKind
+{
+    Add = 1,
+    Update = 2,
+    Remove = 3,
+}
+
+public enum DiscoveryDecision
+{
+    Pending = 0,
+    Approved = 1,
+    Rejected = 2,
+}
+
+/// <summary>
+/// One discovery of a mapped source tenant. Its changes are proposals: nothing is added, changed or retired
+/// until an administrator approves the change, and records are never merged with other platforms.
+/// </summary>
+public sealed class DiscoveryRun : Entity, ICustomerOwned
+{
+    public Guid CustomerId { get; set; }
+    public Guid IntegrationInstanceId { get; set; }
+    public Guid CustomerIntegrationMappingId { get; set; }
+    public string SourceTenantId { get; set; } = string.Empty;
+    public DiscoveryRunStatus Status { get; set; }
+    public DateTime StartedUtc { get; set; }
+    public Guid? StartedByUserId { get; set; }
+    public DateTime? AppliedUtc { get; set; }
+    public Guid? AppliedByUserId { get; set; }
+    public string? ErrorSummary { get; set; }
+}
+
+public sealed class DiscoveryChange : Entity, ICustomerOwned
+{
+    public Guid CustomerId { get; set; }
+    public Guid DiscoveryRunId { get; set; }
+    public DiscoveryChangeKind Kind { get; set; }
+    public string SourceObjectId { get; set; } = string.Empty;
+    public string SourceObjectKind { get; set; } = string.Empty;
+    public string? ParentSourceObjectId { get; set; }
+    public string DisplayName { get; set; } = string.Empty;
+    public string? PreviousDisplayName { get; set; }
+    public string ProposedAttributesJson { get; set; } = "{}";
+    public string? PreviousAttributesJson { get; set; }
+    public Guid? MonitoringRecordId { get; set; }
+    public DiscoveryDecision Decision { get; set; }
 }

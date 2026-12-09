@@ -174,6 +174,9 @@ internal sealed class MonitoringRecordConfiguration : IEntityTypeConfiguration<M
         b.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
         b.Property(x => x.SourceStateText).HasMaxLength(200);
         b.Property(x => x.SourceLink).HasMaxLength(2000);
+        b.Property(x => x.SourceObjectKind).HasMaxLength(32).IsRequired();
+        b.Property(x => x.ParentSourceObjectId).HasMaxLength(SourceIdentity.MaxComponentLength);
+        b.Property(x => x.AttributesJson).HasMaxLength(8000).IsRequired();
 
         // Stable source identity. Note there is no index on name/serial: cross-platform records stay separate.
         b.HasIndex(x => new { x.SourcePlatform, x.IntegrationInstanceId, x.SourceTenantId, x.SourceObjectId }).IsUnique();
@@ -194,9 +197,51 @@ internal sealed class AlarmConfiguration : IEntityTypeConfiguration<Alarm>
         b.Property(x => x.SourceSeverity).HasMaxLength(100).IsRequired();
         b.Property(x => x.SeverityMappingEvidence).HasMaxLength(500).IsRequired();
         b.Property(x => x.Summary).HasMaxLength(1000).IsRequired();
+        b.Property(x => x.ClearedReason).HasMaxLength(200);
+        b.Property(x => x.AcknowledgedBy).HasMaxLength(200);
         b.HasIndex(x => x.DeduplicationKey).IsUnique();
         b.HasIndex(x => new { x.CustomerId, x.State, x.Severity });
+        b.HasIndex(x => new { x.MonitoringRecordId, x.State });
         b.HasOne<MonitoringRecord>().WithMany().HasForeignKey(x => x.MonitoringRecordId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class StateChangeConfiguration : IEntityTypeConfiguration<StateChange>
+{
+    public void Configure(EntityTypeBuilder<StateChange> b)
+    {
+        b.Property(x => x.SourceStateText).HasMaxLength(200);
+        b.HasIndex(x => new { x.MonitoringRecordId, x.ChangedUtc });
+        b.HasIndex(x => x.ChangedUtc);
+        b.HasOne<MonitoringRecord>().WithMany().HasForeignKey(x => x.MonitoringRecordId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class DiscoveryRunConfiguration : IEntityTypeConfiguration<DiscoveryRun>
+{
+    public void Configure(EntityTypeBuilder<DiscoveryRun> b)
+    {
+        b.Property(x => x.SourceTenantId).HasMaxLength(SourceIdentity.MaxComponentLength).IsRequired();
+        b.Property(x => x.ErrorSummary).HasMaxLength(1000);
+        b.HasIndex(x => new { x.CustomerIntegrationMappingId, x.Status });
+        b.HasOne<CustomerIntegrationMapping>().WithMany().HasForeignKey(x => x.CustomerIntegrationMappingId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<IntegrationInstance>().WithMany().HasForeignKey(x => x.IntegrationInstanceId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class DiscoveryChangeConfiguration : IEntityTypeConfiguration<DiscoveryChange>
+{
+    public void Configure(EntityTypeBuilder<DiscoveryChange> b)
+    {
+        b.Property(x => x.SourceObjectId).HasMaxLength(SourceIdentity.MaxComponentLength).IsRequired();
+        b.Property(x => x.SourceObjectKind).HasMaxLength(32).IsRequired();
+        b.Property(x => x.ParentSourceObjectId).HasMaxLength(SourceIdentity.MaxComponentLength);
+        b.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+        b.Property(x => x.PreviousDisplayName).HasMaxLength(200);
+        b.Property(x => x.ProposedAttributesJson).HasMaxLength(8000).IsRequired();
+        b.Property(x => x.PreviousAttributesJson).HasMaxLength(8000);
+        b.HasIndex(x => x.DiscoveryRunId);
+        b.HasOne<DiscoveryRun>().WithMany().HasForeignKey(x => x.DiscoveryRunId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

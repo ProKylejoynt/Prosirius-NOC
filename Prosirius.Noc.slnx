@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Prosirius.Noc.Application/Prosirius.Noc.Application.csproj" />
     <Project Path="src/Prosirius.Noc.Connectors.Abstractions/Prosirius.Noc.Connectors.Abstractions.csproj" />
+    <Project Path="src/Prosirius.Noc.Connectors.Utelogy/Prosirius.Noc.Connectors.Utelogy.csproj" />
     <Project Path="src/Prosirius.Noc.Domain/Prosirius.Noc.Domain.csproj" />
     <Project Path="src/Prosirius.Noc.Infrastructure/Prosirius.Noc.Infrastructure.csproj" />
     <Project Path="src/Prosirius.Noc.Migrations.PostgreSql/Prosirius.Noc.Migrations.PostgreSql.csproj" />

@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Prosirius.Noc.Application;
 using Prosirius.Noc.Application.Access;
+using Prosirius.Noc.Connectors.Abstractions;
+using Prosirius.Noc.Connectors.Utelogy;
 using Prosirius.Noc.Infrastructure;
 using Prosirius.Noc.Infrastructure.Persistence;
 using Prosirius.Noc.Web.Background;
@@ -89,6 +91,14 @@ builder.Services.AddNocInfrastructure(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IRequestInfo, HttpRequestInfo>();
 builder.Services.AddSingleton<SchedulerState>();
+
+// Connectors implemented from verified documentation (docs/integrations/*.md). Each is a singleton holding one
+// pooled HttpClient; ConnectorCatalog exposes only these as implemented.
+builder.Services.AddSingleton(new UtelogyConnectorOptions());
+builder.Services.AddSingleton<IMonitoringConnector>(sp => new UtelogyConnector(
+    sp.GetRequiredService<UtelogyConnectorOptions>(),
+    sp.GetRequiredService<TimeProvider>(),
+    sp.GetRequiredService<ILogger<UtelogyConnector>>()));
 builder.Services.AddScoped<SystemStatusService>();
 builder.Services.AddSingleton(new NocRuntimeInfo
 {
@@ -142,7 +152,11 @@ builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 1_048_576);
 if (!oneShot)
 {
     builder.Services.AddHostedService<ServiceLifecycleMonitor>();
-    builder.Services.AddHostedService<MonitoringSchedulerService>();
+    // Monitoring:SchedulerEnabled=false is only for automated tests that drive polling directly.
+    if (builder.Configuration.GetValue("Monitoring:SchedulerEnabled", true))
+    {
+        builder.Services.AddHostedService<MonitoringSchedulerService>();
+    }
 }
 
 var app = builder.Build();

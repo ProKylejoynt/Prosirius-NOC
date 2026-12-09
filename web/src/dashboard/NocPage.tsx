@@ -5,7 +5,13 @@ import type { DashboardSummary, NocView, Playlist } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorMessage, UnavailableNotice, formatUtc, useLoad } from '../components/Common';
 import { nextViewIndex, nocViewTitles } from './layout';
-import { CriticalAlarmsWidget, DeviceStatusWidget, HierarchyTotalsWidget, PlatformConnectivityWidget } from './Widgets';
+import {
+  CriticalAlarmsWidget,
+  DisconnectedBanner,
+  DeviceStatusWidget,
+  HierarchyTotalsWidget,
+  PlatformConnectivityWidget,
+} from './Widgets';
 
 const REFRESH_MS = 60_000;
 
@@ -101,6 +107,7 @@ export function NocPage() {
       </header>
       <main className="noc-body">
         <ErrorMessage error={summary.error ?? playlist.error} />
+        {summary.data && <DisconnectedBanner summary={summary.data} />}
         {summary.data && view && <NocViewContent view={view} summary={summary.data} />}
       </main>
     </div>

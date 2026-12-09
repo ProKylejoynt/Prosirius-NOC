@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Microsoft.EntityFrameworkCore;
 using Prosirius.Noc.Application.Access;
 using Prosirius.Noc.Application.Audit;
 using Prosirius.Noc.Domain.Operations;
@@ -7,58 +6,6 @@ using Prosirius.Noc.Infrastructure.Access;
 using Prosirius.Noc.Infrastructure.Persistence;
 
 namespace Prosirius.Noc.Web.Background;
-
-/// <summary>Shared, in-memory scheduler health used by health endpoints and the system status page.</summary>
-public sealed class SchedulerState
-{
-    private long _lastTickTicks;
-
-    public DateTime StartedUtc { get; } = DateTime.UtcNow;
-
-    public DateTime? LastTickUtc => Interlocked.Read(ref _lastTickTicks) is var t && t == 0 ? null : new DateTime(t, DateTimeKind.Utc);
-
-    public int DueConnectorJobs { get; set; }
-
-    public void Tick(DateTime utc) => Interlocked.Exchange(ref _lastTickTicks, utc.Ticks);
-}
-
-/// <summary>
-/// The in-process scheduler loop. Phase 1 has no connector implementations, so each tick only records scheduler
-/// health and counts enabled instances whose connector exists (always zero). Later phases dispatch polling here
-/// with jitter, overlap protection and per-instance isolation (see docs/adr/0008-scheduling.md).
-/// </summary>
-public sealed class MonitoringSchedulerService(IServiceScopeFactory scopes, SchedulerState state, TimeProvider clock, ILogger<MonitoringSchedulerService> logger) : BackgroundService
-{
-    public static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(30);
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(TickInterval, clock);
-        do
-        {
-            try
-            {
-                await using var scope = scopes.CreateAsyncScope();
-                using var _ = scope.ServiceProvider.GetRequiredService<ICustomerScopeAccessor>().BeginSystemScope("scheduler tick");
-                var db = scope.ServiceProvider.GetRequiredService<NocDbContext>();
-                var catalog = scope.ServiceProvider.GetRequiredService<Connectors.Abstractions.IConnectorCatalog>();
-                var enabled = await db.IntegrationInstances.AsNoTracking().Where(i => i.IsEnabled).Select(i => i.TypeKey).ToListAsync(stoppingToken);
-                state.DueConnectorJobs = enabled.Count(k => catalog.GetImplementation(k) is not null);
-                state.Tick(clock.GetUtcNow().UtcDateTime);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                // A failing tick must never stop the scheduler; the next tick retries.
-                logger.LogError("Scheduler tick failed: {Type}", ex.GetType().Name);
-            }
-        }
-        while (await timer.WaitForNextTickAsync(stoppingToken));
-    }
-}
 
 /// <summary>
 /// Records service start/stop in the audit log and detects recovery after an unclean stop (crash, power loss or
@@ -141,7 +88,9 @@ public sealed record SystemStatusDto(
     bool RecoveredFromUncleanStop,
     long? DataDiskFreeBytes,
     string BackupStatus,
-    string RestoreTestStatus);
+    string RestoreTestStatus,
+    IReadOnlyCollection<ConnectorRunStats>? Connectors = null,
+    IReadOnlyCollection<Guid>? RunningPolls = null);
 
 /// <summary>Current self-monitoring snapshot. Backup/restore status stays "Not configured" until Phase 8.</summary>
 public sealed class SystemStatusService(NocDbContext db, SchedulerState scheduler, NocRuntimeInfo runtime, TimeProvider clock)
@@ -182,6 +131,8 @@ public sealed class SystemStatusService(NocDbContext db, SchedulerState schedule
             runtime.RecoveredFromUncleanStop,
             diskFree,
             "Not configured (Phase 8)",
-            "Not configured (Phase 8)");
+            "Not configured (Phase 8)",
+            scheduler.ConnectorStats,
+            scheduler.RunningInstances);
     }
 }

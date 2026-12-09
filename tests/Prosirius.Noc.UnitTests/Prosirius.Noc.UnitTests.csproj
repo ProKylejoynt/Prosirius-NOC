@@ -8,8 +8,12 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\Prosirius.Noc.Infrastructure\Prosirius.Noc.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Prosirius.Noc.Connectors.Utelogy\Prosirius.Noc.Connectors.Utelogy.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

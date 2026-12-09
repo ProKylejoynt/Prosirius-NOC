@@ -3,7 +3,7 @@ import { api } from '../api/client';
 import type { DashboardSummary, Layout, WidgetPlacement, WidgetSize } from '../api/types';
 import { ErrorMessage, Loading, PageHeader, formatUtc, useLoad } from '../components/Common';
 import { completeLayout, moveWidget, resizeWidget, toggleWidget, widgetTitles } from './layout';
-import { renderWidget } from './Widgets';
+import { DisconnectedBanner, renderWidget } from './Widgets';
 
 const REFRESH_MS = 60_000;
 
@@ -67,6 +67,7 @@ export function DashboardPage() {
           </>
         )}
       </PageHeader>
+      <DisconnectedBanner summary={summary.data} />
       <ErrorMessage error={saveError} />
       <div className="widget-grid">
         {widgets.map((w, index) =>

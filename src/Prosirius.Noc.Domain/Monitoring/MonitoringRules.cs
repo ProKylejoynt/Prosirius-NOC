@@ -72,6 +72,21 @@ public static class PollingIntervalResolver
         return TimeSpan.FromSeconds(Math.Clamp(chosen, floor, AbsoluteMaximumSeconds));
     }
 
+    /// <summary>
+    /// Interval for a connector instance whose source returns a whole account per call (so one poll serves every
+    /// object): the shortest effective interval among its customer mappings and device overrides, never below the
+    /// connector minimum. Device and customer overrides therefore make the poll more frequent, never less.
+    /// </summary>
+    public static TimeSpan ResolveForInstance(int applicationDefaultSeconds, int? platformSeconds, IEnumerable<int?> customerSeconds, IEnumerable<int> deviceSeconds, int? connectorMinimumSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(customerSeconds);
+        ArgumentNullException.ThrowIfNull(deviceSeconds);
+        var candidates = customerSeconds.DefaultIfEmpty(null)
+            .Select(c => Resolve(applicationDefaultSeconds, platformSeconds, c, null, connectorMinimumSeconds))
+            .Concat(deviceSeconds.Select(d => Resolve(applicationDefaultSeconds, platformSeconds, null, d, connectorMinimumSeconds)));
+        return candidates.Min();
+    }
+
     public static void Validate(int? seconds, string field, int? connectorMinimumSeconds = null)
     {
         if (seconds is null)

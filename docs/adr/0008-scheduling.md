@@ -1,6 +1,6 @@
 # ADR 0008 — Background scheduling
 
-- **Status:** Accepted (Phase 1 skeleton; connector job execution arrives with Phase 2)
+- **Status:** Accepted (Phase 1 skeleton; connector job execution implemented in Phase 2, 2026-12-09)
 - **Date:** 2026-12-08
 - **Requirements:** Master §4 (polling), §15.2, §15.4, §16.2; Q7, Q65
 
@@ -18,6 +18,16 @@
   - A failing connector marks only its own instance `Disconnected` and its records `Unknown`. Other connectors keep running.
   - Each run writes a `JobExecution` record.
 - A failing tick is logged and retried on the next tick. It never terminates the service.
+- **Phase 2 implementation (`Background/MonitoringScheduler.cs`, `PollingService`):**
+  - Due instances are polled every 30 s tick, at most 2 at a time.
+  - One run per instance at a time (overlap protection).
+  - Jitter of up to 10 % of the interval, capped at 30 s.
+  - Failure backoff is interval × 2^(n−1), capped at 30 min.
+  - The instance interval is the shortest of its customer and device overrides (never below the connector minimum), because one API call returns all of an account's devices.
+  - Jobs interrupted by a stop are marked `Cancelled` at the next start.
+  - Per-instance run statistics appear on the System page.
+  - `Monitoring:SchedulerEnabled=false` exists only for automated tests that drive `PollingService` directly.
+- Measured polling load: `docs/operations/performance-baseline.md` (Phase 2 section).
 - Reports, backups and housekeeping (Phases 7–8) use the same pattern with their own hosted services and `JobExecution` records.
 
 ## Consequences

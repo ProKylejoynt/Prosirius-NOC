@@ -3,7 +3,7 @@
 The design is in ADR 0009.
 
 **Current target host (`PRO-UTELOGY-DEMO`), installed 2026-12-08:**
-- **Host name:** `noc.prosirius.local`. Its DNS record is **not created yet** (gate 10).
+- **Host name:** `noc.prosirius.local`. DNS A record → `10.10.0.164` (added 2026-12-09); the service answers on that address. The server itself also has a hosts entry → `127.0.0.1`.
 - **Certificate:** **interim** self-signed `CN=noc.prosirius.local` (`AllowInvalid=true`, not in the trusted root store). Replace it with a CA-issued certificate and set `AllowInvalid=false`.
 - **Service:** `ProsiriusNoc` as `NT SERVICE\ProsiriusNoc`, depending on `postgresql-x64-17`.
 - **Database:** PostgreSQL 17 database `noc`, login `noc_app`. Benchmark results are in ADR 0004.

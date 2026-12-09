@@ -94,7 +94,7 @@ Additional runs:
 | 7 | Entra tenant, registration, groups | **Closed:** registration with certificate credential, `PRO_NOC_SG` → SystemAdministrator, and a working Microsoft sign-in (Prosirius, 2026-12-09) |
 | 8 | Approval of the permission matrix | **Closed:** approved 2026-12-08 |
 | 9 | PostgreSQL benchmark | **Closed:** ADR 0004 accepted 2026-12-09; 16 GB upgrade planned |
-| 10 | DNS record for `noc.prosirius.local`, CA-issued certificate, firewall rule | Service **installed** with an interim self-signed certificate; name not yet in DNS |
+| 10 | CA-issued certificate, firewall rule | Service **installed** with an interim self-signed certificate; DNS record added 2026-12-09 |
 | 11–13 | Backup destinations, report retention and branding assets, source API quotas | Phase 7–8 work |
 
 ## 9. Manual checks for the reviewer
@@ -137,7 +137,7 @@ Additional runs:
 
 **Overall:** Phase 1 is complete and deployed on the target host. What remains depends on Prosirius decisions:
 - upgrade the host to 16 GB RAM and re-measure free memory (ADR 0004, accepted 2026-12-09);
-- add the DNS record, a CA-issued certificate and the firewall rule (a hosts-file entry is in place for testing).
+- add the TCP 443 firewall rule and a CA-issued certificate (the DNS record was added on 2026-12-09).
 
 No Phase 2 (Utelogy) work has been started.
 
@@ -163,7 +163,7 @@ Requested after the first report: use the host's PostgreSQL, install the service
 
 **Open items for Prosirius:**
 - **Entra group:** `PRO_NOC_SG` is assigned and mapped to SystemAdministrator (2026-12-09, audited). The first Microsoft sign-in was confirmed working by Prosirius the same day.
-- **DNS and firewall:** create the DNS record `noc.prosirius.local` → this host, and the TCP 443 firewall rule. A hosts-file entry was added and tested on 2026-12-09.
+- **DNS and firewall:** DNS A record `noc.prosirius.local` → `10.10.0.164` added on 2026-12-09 and verified. The TCP 443 firewall rule is still to do.
 - **Certificate:** replace the interim certificate with a CA-issued one and set `AllowInvalid=false`.
 - **PostgreSQL listening:** done on 2026-12-09. It listens on `localhost` only (127.0.0.1 and ::1), verified. Optionally apply the ADR 0004 tuning.
 - **ADR 0004:** accepted 2026-12-09 with thresholds approved. Upgrade the host to 16 GB RAM and re-measure free memory.

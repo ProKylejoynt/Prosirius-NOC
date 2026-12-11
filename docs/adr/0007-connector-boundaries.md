@@ -20,7 +20,7 @@
 ## Phase 2 amendment (Utelogy)
 
 - The contract now covers settings validation, tenant discovery returning a list, device discovery that returns `DiscoveryResult` (devices plus warning counts), and polling that takes the open alarms (`PollRequest`) and returns observations plus `NoLongerReportedAlarmIds`. It adds the optional interfaces `IAlarmHistorySource` and `ISourceActionExecutor`, and `ConnectorException` with `IsTransient`.
-- The manifest declares the documented fields, severity rules (with evidence) and verified actions. Implementation status `ImplementedNotLiveVerified` lets the instance be enabled, and the UI labels it as not yet live-verified.
+- The manifest declares the documented fields, severity rules (with evidence) and verified actions. Implementation status `ImplementedNotLiveVerified` lets the instance be enabled, and the UI labels it as not yet live-verified. `LiveVerified` is set only after the live acceptance check in the connector runbook passes with no open findings (Utelogy: 2026-12-11).
 - A record carries `SourceObjectKind`, a parent source object (for example an asset's room) and only the source attributes the administrator selected.
 - `LiveState.Critical` was added for platforms whose status is derived from critical faults (Utelogy). The derivation rule lives in the connector and is documented in its evidence register; the domain still decides staleness.
 - **Reviewed discovery:** discovery proposes Add/Update/Remove changes. Nothing changes until an administrator approves individual changes. Polling updates only approved records and never creates any.

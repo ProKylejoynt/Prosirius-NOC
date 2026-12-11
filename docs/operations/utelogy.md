@@ -1,6 +1,10 @@
 # Utelogy connector runbook
 
-How to connect, operate and troubleshoot the Utelogy (U-Manage) connector. The evidence behind every call, field and mapping is recorded in `docs/integrations/utelogy.md`. The connector is **implemented but not yet live-verified**: run the live acceptance check below the first time a real key is configured.
+How to connect, operate and troubleshoot the Utelogy (U-Manage) connector. The evidence behind every call, field and mapping is recorded in `docs/integrations/utelogy.md`. The connector passed its live acceptance check on 2026-12-11, after one finding was fixed, and is marked live-verified (results in `docs/phase-2-report.md` section 8). Run the check below again whenever a new account is connected or Utelogy changes its API.
+
+Alarm text is Utelogy's own alert `Subject — Message`, shown word for word. Utelogy `Error` and `Critical` alerts appear as **Critical**.
+
+**Alerts not tied to an asset or room** (for example a failed or delayed tether connection between the on-premises server and the cloud) appear on the instance's **account record**, named "Utelogy account … – alerts not tied to an asset or room". Their alarm text ends with Utelogy's target, for example `(Utelogy target: Server · …)`. An alert on an asset that is missing from Utelogy's asset list goes on its room instead, with `(Utelogy target not in the asset list: …)`. Since 2026-12-11 no active alert is skipped. Until then such alerts were only counted as `alerts-without-known-asset-or-room`.
 
 ## What it does
 
@@ -21,7 +25,7 @@ Not provided: performance metrics (metric keys are undocumented), links into the
 3. **Create the instance.** Go to Integrations → Add instance (it is created disabled) → open it. Select the stored secret, leave Base URL empty (the documented default is `https://portal.utelogy.com`) unless Utelogy gave you another host, and Save.
 4. **Test connection.** This reads the asset list once and reports the HTTP status or the number of assets. A 401 or 403 means the key is wrong or revoked.
 5. **Map the account.** Use Find accounts → choose the customer → Map, then **Verify**. One Utelogy key or account maps to one customer (Prosirius decision). Items whose `AccountKey` belongs to another account are dropped and counted.
-6. **Discovery review.** Use Discovery → Run discovery → review the proposed additions → Apply approved. Nothing becomes a monitoring record without approval. Records are never merged with records from other platforms.
+6. **Discovery review.** Use Discovery → Run discovery → review the proposed additions → Apply approved. Nothing becomes a monitoring record without approval. Records are never merged with records from other platforms. **Approve the account record** ("Utelogy account … – alerts not tied to an asset or room"): without it, alerts on servers, tether connections and other non-asset targets are held as "awaiting discovery review" and not shown.
 7. **Enable.** Tick Enabled and Save. The first poll is scheduled immediately; after that it runs at the instance interval (default 300 s; device and customer overrides can shorten it, never below 300 s).
 
 ## Live acceptance check (first real key)
@@ -35,7 +39,7 @@ Record the results in `docs/phase-2-report.md`. Confirm the open discrepancies D
 - [ ] A cleared alert in Utelogy clears here on the next poll.
 - [ ] Optional, only with permission from the customer: acknowledge one test alert and confirm it in the portal.
 
-Only after this check passes may the connector status be changed to live-verified (`UtelogyManifest`).
+The connector status (`UtelogyManifest`) was changed to live-verified on 2026-12-11, after this check passed with no open findings.
 
 ## Operating
 
@@ -56,5 +60,7 @@ Only after this check passes may the connector status be changed to live-verifie
 | "No verified customer mapping" | The mapping exists but is not verified | Verify the mapping |
 | Poll succeeds but nothing is shown | Discovery not applied | Run discovery and apply |
 | `items-for-other-account` warnings | The key can see more than one account | Expected with partner keys. Only the mapped account is used |
+| "1 awaiting discovery review" after the 2026-12-11 update | The account record has not been approved yet | Run discovery and approve the account record |
+| `alerts-without-known-asset-or-room` warnings | Builds before 2026-12-11 skipped these alerts | Update, then run discovery and approve the account record |
 | `duplicate-items` warnings | Utelogy returned the same asset, room or alert ID more than once | The first copy is used and the rest are skipped. Report it to Utelogy if it persists |
 | Timeout or HTTP 5xx | Utelogy or network outage | Automatic backoff. Check outbound HTTPS from the host to the base URL |

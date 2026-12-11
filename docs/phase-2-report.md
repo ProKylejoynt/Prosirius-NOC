@@ -2,11 +2,11 @@
 
 **Date:** 2026-12-09 · **Scope:** Phase 2 only (Master §20.2), as planned in `docs/phase-2-plan.md`. Phase 3 has not been started.
 **Repository state:**
-- Branch `phase-1-foundation`. **Phase 2 is uncommitted**, waiting for review.
+- Branch `phase-2-utelogy` (commits `8ae8bce`, `f330cfa`), not yet merged to `main`.
 - Vendor documents are in the git-ignored folder `docs/integrations/vendor/`.
-- The Phase 2 build is **not yet deployed** to `PRO-UTELOGY-DEMO`. The service there still runs Phase 1.
+- Deployed to `PRO-UTELOGY-DEMO` on 2026-12-09 (build `f330cfa`).
 
-**Headline:** the Utelogy connector is implemented from the supplied documentation, then tested and load-measured against a synthetic fake. It is **not live-verified**. Every live acceptance item is **Blocked** until an API key for a sanctioned account is entered through the admin UI (section 8). Nothing in the product shows simulated data as live.
+**Headline:** the Utelogy connector is implemented from the supplied documentation and tested against a synthetic fake. On **2026-12-11** it ran live against three real customer accounts and passed every check. One finding (an active alert not tied to a discovered asset or room was skipped) was fixed the same day and confirmed live on the Capitec instance (section 8). The connector is marked **Live verified**. D4 (`Ok` severity) and a test Acknowledge remain unchecked. Nothing in the product shows simulated data as live.
 
 ## 1. Preflight
 
@@ -133,21 +133,32 @@ At the 300 s minimum interval, polling 5,000 assets uses about 0.25 % of one cor
 - **Customer scope** comes from the database query filters on records, alarms and history. Background polls run in an explicit, audited system scope.
 - **The base URL must be HTTPS** with no credentials, path or query. Loopback HTTP is allowed only by an option that tests use.
 
-## 8. Live acceptance: **Blocked**
+## 8. Live acceptance: **Passed** (2026-12-11, after one finding was fixed)
 
-Blocked on an API key for a sanctioned Utelogy account, which you enter yourself on the Secrets page (not in chat). The steps:
-1. Deploy this build (`docs/operations/update.md`, including `--migrate`).
-2. Grant the permissions.
-3. Store the key and follow `docs/operations/utelogy.md`.
+Prosirius stored the API keys on the Secrets page and set up three instances on 2026-12-09, following `docs/operations/utelogy.md`. Evidence comes from the service log (2026-12-09 13:27Z to 2026-12-11 06:02Z) and from checks Prosirius made in the NOC and U-Manage portals.
 
-Still open until then:
-- D1 (auth header), D2 (list shape), D3 (Packet content) and D4 (`Ok` alerts);
-- counts matching the portal;
-- a clear propagating;
-- optionally, a test Acknowledge;
-- rate limits and real metric keys.
+| Instance (ID suffix) | Records per poll (assets + rooms) | Polls | Median / p95 / max poll | Alarms opened / cleared after the first full poll |
+|---|---|---|---|---|
+| `…a9ca` | 117 | 444 | 1.6 s / 2.0 s / 5.3 s | 4 / 3 |
+| `…f0cf` | 72 | 442 | 0.2 s / 0.7 s / 4.0 s | 2 / 2 |
+| `…b845` | 814 | 442 | 1.9 s / 2.4 s / 4.1 s | 373 on the first full poll, then 6 / 6 |
 
-The connector stays **Implemented, not live-verified** until those pass.
+| Check | Result |
+|---|---|
+| D1 auth header | **Passed.** No authentication failure in about 1,330 polls |
+| D2/D3 list and room payloads | **Passed.** No malformed-payload failures; no `unrecognised-items`, `room-list-unrecognised` or `duplicate-items` warnings (Prosirius, instance pages). One `alerts-without-known-asset-or-room` warning: see the finding below (fixed) |
+| D4 `Ok` severity | **Not checked.** Low impact; see the evidence register |
+| Counts match the portal (assets, rooms, active alerts) | **Passed** (Prosirius) |
+| A clear propagates | **Passed.** Alarms opened and later cleared on all three instances (log). Not cross-checked alert by alert in the portal |
+| Failed polls | None logged. The host restarted uncleanly at 2026-12-09 15:13Z, and polling resumed by itself |
+| Test Acknowledge (optional) | Not done |
+| Rate limits, metric keys | Still undocumented; none hit |
+
+**Finding (fixed):** the Capitec instance is **Degraded** with `Skipped: 1 alerts-without-known-asset-or-room` (Prosirius screenshot, 2026-12-11 08:13). The skipped alert is a tether-connection Error in U-Manage. It does **not** appear as an alarm in NOC, because the connector attaches alarms only to a discovered asset or room and drops anything else with a counted warning. An active Utelogy fault missing from NOC is a monitoring gap, so this finding must be resolved before the connector is marked live-verified.
+
+**Fix (2026-12-11):** Prosirius confirmed these alerts must be visible to NOC engineers. Every active alert is now shown: on its asset, else its room, else a per-account record proposed by discovery, with Utelogy's target type and description added to the alarm text (rule in the evidence register's Prosirius decisions). Unit and integration tests cover a server target, an asset missing from the asset list, unknown asset and room, and discovery of the account record. **Confirmed live (2026-12-11):** after deployment Prosirius approved the Capitec account record. The next poll (06:34Z) opened 1 alarm and Prosirius saw the tether alert on the Alarms page. The other instances show "1 awaiting discovery review" until their account records are approved.
+
+The manifest status (`UtelogyManifest`) was changed to **Live verified** on 2026-12-11 and redeployed. The status is synced to the database at start-up, so no migration was needed.
 
 ## 9. Manual checks for the reviewer
 
@@ -170,6 +181,6 @@ The connector stays **Implemented, not live-verified** until those pass.
 | Customer scoping on every query, command and job | Done (IT) |
 | Remote action gated and audited | Done (IT) |
 | Load at 1,000 and 5,000 devices | Done (synthetic, SQLite); PostgreSQL and real network not measured |
-| Live data from a real Utelogy account | **Blocked** (no key) |
+| Live data from a real Utelogy account | **Done** (2026-12-11, three accounts; section 8) |
 
 **Phase 2 stops here.** Phase 3 will not start without your instruction.

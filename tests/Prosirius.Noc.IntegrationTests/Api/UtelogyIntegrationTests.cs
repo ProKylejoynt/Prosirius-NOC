@@ -94,7 +94,8 @@ public sealed class UtelogyIntegrationTests(NocApiFactory factory) : IAsyncLifet
             // Reviewed discovery: proposals only; the other account's asset is never proposed.
             var run = await admin.PostJsonAsync<JsonElement>($"/api/integrations/mappings/{mappingId}/discoveries", new { });
             Assert.Equal("PendingReview", run.GetProperty("status").GetString());
-            Assert.Equal(4, run.GetProperty("additions").GetInt32());
+            Assert.Equal(5, run.GetProperty("additions").GetInt32()); // room, 2 assets and the display, plus the account record
+            Assert.Contains(run.GetProperty("changes").EnumerateArray(), c => c.GetProperty("sourceObjectId").GetString() == "account:" + UtelogyFake.AccountKey);
             Assert.Contains("items-for-other-account", run.GetProperty("notes").GetString(), StringComparison.Ordinal);
             Assert.Equal(0, (await Records(admin, _world.A.Id)).GetProperty("totalCount").GetInt32());
 
@@ -102,7 +103,7 @@ public sealed class UtelogyIntegrationTests(NocApiFactory factory) : IAsyncLifet
             var applied = await admin.PostJsonAsync<JsonElement>($"/api/integrations/discoveries/{run.GetProperty("id").GetGuid()}/apply", new { approvedChangeIds = approve });
             Assert.Equal("Applied", applied.GetProperty("status").GetString());
             var records = await Records(admin, _world.A.Id);
-            Assert.Equal(3, records.GetProperty("totalCount").GetInt32());
+            Assert.Equal(4, records.GetProperty("totalCount").GetInt32());
             var codec = records.GetProperty("items").EnumerateArray().Single(r => r.GetProperty("sourceObjectId").GetString() == "asset:" + Codec);
             var attributes = codec.GetProperty("attributes");
             Assert.Equal("TEST-Model-1", attributes.GetProperty("asset.ModelName").GetString());
@@ -143,7 +144,7 @@ public sealed class UtelogyIntegrationTests(NocApiFactory factory) : IAsyncLifet
 
             using (var engineer = await factory.SignInAsync("engineer"))
             {
-                Assert.Equal(3, (await engineer.GetJsonAsync<JsonElement>("/api/monitoring/records")).GetProperty("totalCount").GetInt32());
+                Assert.Equal(4, (await engineer.GetJsonAsync<JsonElement>("/api/monitoring/records")).GetProperty("totalCount").GetInt32());
                 Assert.Equal(HttpStatusCode.Forbidden, (await engineer.PostAsync($"/api/monitoring/alarms/{codecAlarm.GetProperty("id").GetGuid()}/acknowledge", new { })).StatusCode);
             }
 
@@ -171,6 +172,21 @@ public sealed class UtelogyIntegrationTests(NocApiFactory factory) : IAsyncLifet
 
             var cleared = await PollAsync(instanceId);
             Assert.Equal(1, cleared.AlarmsCleared);
+
+            // An alert on a server target (for example a failed tether connection) is shown on the account record, not skipped.
+            var serverAlert = UtelogyFake.Id('e', 9);
+            lock (fake.Alerts)
+            {
+                fake.Alerts.Add(UtelogyFake.Alert(serverAlert, "Error", null, null, DateTime.UtcNow.AddMinutes(-2)));
+            }
+
+            var withServerAlert = await PollAsync(instanceId);
+            Assert.Equal(1, withServerAlert.AlarmsOpened);
+            Assert.False(withServerAlert.Warnings.ContainsKey("alerts-without-known-asset-or-room"));
+            var tether = (await operatorClient.GetJsonAsync<JsonElement>($"/api/monitoring/alarms?customerId={_world.A.Id}")).GetProperty("items").EnumerateArray().Single(a => a.GetProperty("sourceAlarmId").GetString() == serverAlert);
+            Assert.Equal("Critical", tether.GetProperty("severity").GetString());
+            Assert.Contains("alerts not tied to an asset or room", tether.GetProperty("recordName").GetString(), StringComparison.Ordinal);
+            Assert.Contains("Utelogy target: Server", tether.GetProperty("summary").GetString(), StringComparison.Ordinal);
 
             // Source failure: instance Disconnected, records Unknown and not current, totals exclude them.
             fake.Fault = _ => UtelogyFake.Json(HttpStatusCode.ServiceUnavailable, "{}");
@@ -214,9 +230,9 @@ public sealed class UtelogyIntegrationTests(NocApiFactory factory) : IAsyncLifet
             var removalRun = await operatorClient.PostJsonAsync<JsonElement>($"/api/integrations/mappings/{mappingId}/discoveries", new { });
             var removal = removalRun.GetProperty("changes").EnumerateArray().Single(c => c.GetProperty("kind").GetString() == "Remove");
             Assert.Equal("asset:" + Switcher, removal.GetProperty("sourceObjectId").GetString());
-            Assert.Equal(3, (await Records(operatorClient, _world.A.Id)).GetProperty("totalCount").GetInt32());
+            Assert.Equal(4, (await Records(operatorClient, _world.A.Id)).GetProperty("totalCount").GetInt32());
             await operatorClient.PostJsonAsync<JsonElement>($"/api/integrations/discoveries/{removalRun.GetProperty("id").GetGuid()}/apply", new { approvedChangeIds = new[] { removal.GetProperty("id").GetGuid() } });
-            Assert.Equal(2, (await Records(operatorClient, _world.A.Id)).GetProperty("totalCount").GetInt32());
+            Assert.Equal(3, (await Records(operatorClient, _world.A.Id)).GetProperty("totalCount").GetInt32());
 
             // The API key never appears in any response or audit record.
             var auditAll = await (await operatorClient.GetAsync("/api/audit?pageSize=200")).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);

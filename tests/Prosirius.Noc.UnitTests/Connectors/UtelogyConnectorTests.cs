@@ -126,7 +126,7 @@ public sealed class UtelogyConnectorTests : IDisposable
         _fake.Assets.Add(UtelogyFake.Asset(UtelogyFake.Id('a', 99), "TEST other", null, UtelogyFake.OtherAccountKey));
         var result = await _connector.DiscoverDevicesAsync(Context(), UtelogyFake.AccountKey, TestContext.Current.CancellationToken);
 
-        Assert.Equal(6, result.Devices.Count);
+        Assert.Equal(7, result.Devices.Count);
         Assert.Equal(1, result.Warnings[UtelogyConnector.WarningForeignAccount]);
         var codec = result.Devices.Single(d => d.SourceObjectId == "asset:" + Asset1);
         Assert.Equal("TEST Codec", codec.DisplayName);
@@ -165,7 +165,7 @@ public sealed class UtelogyConnectorTests : IDisposable
     }
 
     [Fact]
-    public async Task Poll_skips_and_counts_unrecognised_foreign_and_unattributed_items()
+    public async Task Poll_skips_and_counts_unrecognised_foreign_and_unmapped_severity_items()
     {
         _fake.Assets.Add(new System.Text.Json.Nodes.JsonObject { ["AccountKey"] = UtelogyFake.AccountKey, ["Reference"] = "no id" });
         _fake.Assets.Add(UtelogyFake.Asset(UtelogyFake.Id('a', 99), "TEST other", null, UtelogyFake.OtherAccountKey));
@@ -176,10 +176,78 @@ public sealed class UtelogyConnectorTests : IDisposable
 
         Assert.Equal(1, result.Warnings[UtelogyConnector.WarningUnrecognisedItem]);
         Assert.Equal(1, result.Warnings[UtelogyConnector.WarningForeignAccount]);
-        Assert.Equal(1, result.Warnings[UtelogyConnector.WarningUnattributedAlert]);
+        Assert.False(result.Warnings.ContainsKey("alerts-without-known-asset-or-room"));
         Assert.Equal(1, result.Warnings[UtelogyConnector.WarningUnmappedSeverity]);
-        Assert.Equal(6, result.Observations.Count);
+        Assert.Equal(7, result.Observations.Count);
         Assert.Equal(LiveState.Online, result.Observations.Single(o => o.SourceObjectId == "asset:" + Asset1).State);
+    }
+
+    [Fact]
+    public async Task An_alert_on_a_server_target_is_shown_on_the_account_record_with_Utelogys_target()
+    {
+        // For example a tether connection between the on-premises server and the cloud failing.
+        _fake.Alerts.Add(UtelogyFake.Alert(UtelogyFake.Id('e', 1), "Error", null, null, Now.AddMinutes(-5)));
+
+        var result = await _connector.PollAsync(Context(), UtelogyFake.AccountKey, new PollRequest([]), TestContext.Current.CancellationToken);
+
+        Assert.Empty(result.Warnings);
+        var account = result.Observations.Single(o => o.SourceObjectId == "account:" + UtelogyFake.AccountKey);
+        Assert.Equal(LiveState.Critical, account.State);
+        var alarm = Assert.Single(account.Alarms);
+        Assert.Equal("Error", alarm.SourceSeverity);
+        Assert.EndsWith("(Utelogy target: Server · TEST target)", alarm.Summary, StringComparison.Ordinal);
+        Assert.All(result.Observations.Where(o => o != account), o => Assert.Empty(o.Alarms));
+    }
+
+    [Fact]
+    public async Task An_alert_on_an_asset_missing_from_the_asset_list_is_shown_on_its_room()
+    {
+        _fake.Alerts.Add(UtelogyFake.Alert(UtelogyFake.Id('e', 1), "Warning", UtelogyFake.Id('a', 77), RoomId, Now.AddMinutes(-5)));
+
+        var result = await _connector.PollAsync(Context(), UtelogyFake.AccountKey, new PollRequest([]), TestContext.Current.CancellationToken);
+
+        Assert.Empty(result.Warnings);
+        var room = result.Observations.Single(o => o.SourceObjectId == "room:" + RoomId);
+        Assert.Equal(LiveState.Warning, room.State);
+        Assert.EndsWith("(Utelogy target not in the asset list: Asset · TEST target)", Assert.Single(room.Alarms).Summary, StringComparison.Ordinal);
+        Assert.Empty(result.Observations.Single(o => o.SourceObjectId == "account:" + UtelogyFake.AccountKey).Alarms);
+    }
+
+    [Fact]
+    public async Task An_alert_whose_asset_and_room_are_both_unknown_is_shown_on_the_account_record()
+    {
+        _fake.Alerts.Add(UtelogyFake.Alert(UtelogyFake.Id('e', 1), "Critical", UtelogyFake.Id('a', 77), UtelogyFake.Id('b', 77), Now.AddMinutes(-5)));
+
+        var result = await _connector.PollAsync(Context(), UtelogyFake.AccountKey, new PollRequest([]), TestContext.Current.CancellationToken);
+
+        var account = result.Observations.Single(o => o.SourceObjectId == "account:" + UtelogyFake.AccountKey);
+        Assert.Equal(LiveState.Critical, account.State);
+        Assert.EndsWith("(Utelogy target: Asset · TEST target)", Assert.Single(account.Alarms).Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_alert_on_a_known_asset_keeps_its_text_and_the_account_record_stays_online()
+    {
+        _fake.Alerts.Add(UtelogyFake.Alert(UtelogyFake.Id('e', 1), "Warning", Asset1, RoomId, Now.AddMinutes(-5)));
+
+        var result = await _connector.PollAsync(Context(), UtelogyFake.AccountKey, new PollRequest([]), TestContext.Current.CancellationToken);
+
+        Assert.Equal("TEST alert " + UtelogyFake.Id('e', 1)[^4..] + " — TEST message", Assert.Single(result.Observations.Single(o => o.SourceObjectId == "asset:" + Asset1).Alarms).Summary);
+        var account = result.Observations.Single(o => o.SourceObjectId == "account:" + UtelogyFake.AccountKey);
+        Assert.Equal(LiveState.Online, account.State);
+        Assert.Empty(account.Alarms);
+    }
+
+    [Fact]
+    public async Task Discovery_proposes_one_account_record_for_the_mapped_account()
+    {
+        var discovered = await _connector.DiscoverDevicesAsync(Context(), UtelogyFake.AccountKey, TestContext.Current.CancellationToken);
+
+        var account = Assert.Single(discovered.Devices, d => d.ObjectKind == UtelogyManifest.AccountKind);
+        Assert.Equal("account:" + UtelogyFake.AccountKey, account.SourceObjectId);
+        Assert.Contains("alerts not tied to an asset or room", account.DisplayName, StringComparison.Ordinal);
+        Assert.Empty(account.Attributes);
+        Assert.Null(account.ParentSourceObjectId);
     }
 
     [Fact]
@@ -217,11 +285,11 @@ public sealed class UtelogyConnectorTests : IDisposable
         _fake.Alerts.Add(UtelogyFake.Alert(UtelogyFake.Id('e', 1), "Warning", Asset1, RoomId, Now.AddMinutes(-5)));
 
         var discovered = await _connector.DiscoverDevicesAsync(Context(), UtelogyFake.AccountKey, TestContext.Current.CancellationToken);
-        Assert.Equal(6, discovered.Devices.Count);
+        Assert.Equal(7, discovered.Devices.Count);
         Assert.Equal(discovered.Devices.Count, discovered.Devices.Select(d => d.SourceObjectId).Distinct().Count());
 
         var result = await _connector.PollAsync(Context(), UtelogyFake.AccountKey, new PollRequest([]), TestContext.Current.CancellationToken);
-        Assert.Equal(6, result.Observations.Count);
+        Assert.Equal(7, result.Observations.Count);
         Assert.Single(result.Observations.Single(o => o.SourceObjectId == "asset:" + Asset1).Alarms);
         Assert.Equal(3, result.Warnings[UtelogyConnector.WarningDuplicateItem]);
     }
@@ -232,7 +300,10 @@ public sealed class UtelogyConnectorTests : IDisposable
         _fake.Assets.Clear();
         _fake.Rooms.Clear();
         var result = await _connector.PollAsync(Context(), UtelogyFake.AccountKey, new PollRequest([]), TestContext.Current.CancellationToken);
-        Assert.Empty(result.Observations);
+        // Only the account record, which is Online while there are no alerts.
+        var account = Assert.Single(result.Observations);
+        Assert.Equal("account:" + UtelogyFake.AccountKey, account.SourceObjectId);
+        Assert.Equal(LiveState.Online, account.State);
         Assert.Empty(result.Warnings);
     }
 
@@ -251,8 +322,8 @@ public sealed class UtelogyConnectorTests : IDisposable
         _fake.RoomsUnrecognised = true;
         var result = await _connector.PollAsync(Context(), UtelogyFake.AccountKey, new PollRequest([]), TestContext.Current.CancellationToken);
         Assert.Equal(1, result.Warnings[UtelogyConnector.WarningRoomsUnavailable]);
-        Assert.Equal(4, result.Observations.Count);
-        Assert.All(result.Observations, o => Assert.Contains("room reporting status not available", o.SourceStateText, StringComparison.Ordinal));
+        Assert.Equal(5, result.Observations.Count);
+        Assert.All(result.Observations.Where(o => o.SourceObjectId.StartsWith("asset:", StringComparison.Ordinal)), o => Assert.Contains("room reporting status not available", o.SourceStateText, StringComparison.Ordinal));
     }
 
     [Fact]

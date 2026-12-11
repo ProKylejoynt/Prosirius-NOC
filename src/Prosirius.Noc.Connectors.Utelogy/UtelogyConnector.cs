@@ -16,7 +16,6 @@ public sealed class UtelogyConnector : IMonitoringConnector, IAlarmHistorySource
     public const string WarningForeignAccount = "items-for-other-account";
     public const string WarningUnrecognisedItem = "unrecognised-items";
     public const string WarningRoomsUnavailable = "room-list-unrecognised";
-    public const string WarningUnattributedAlert = "alerts-without-known-asset-or-room";
     public const string WarningUnmappedSeverity = "alerts-with-unmapped-severity";
     public const string WarningUnknownAlertState = "alerts-with-unknown-state";
     public const string WarningDuplicateItem = "duplicate-items";
@@ -94,6 +93,7 @@ public sealed class UtelogyConnector : IMonitoringConnector, IAlarmHistorySource
         var devices = new List<DiscoveredDevice>();
         devices.AddRange(rooms.Select(r => new DiscoveredDevice(r.SourceObjectId, r.DisplayName, r.Attributes, UtelogyManifest.RoomKind)));
         devices.AddRange(assets.Select(a => new DiscoveredDevice(a.SourceObjectId, a.DisplayName, a.Attributes, UtelogyManifest.AssetKind, a.RoomId is null ? null : UtelogyIds.Room(a.RoomId))));
+        devices.Add(AccountDevice(sourceTenantId));
         return new DiscoveryResult(devices, warnings.Snapshot());
     }
 
@@ -151,27 +151,24 @@ public sealed class UtelogyConnector : IMonitoringConnector, IAlarmHistorySource
         }
 
         var byObject = new Dictionary<string, List<ObservedAlarm>>(StringComparer.Ordinal);
-        var known = assets.Select(a => a.SourceObjectId).Concat(rooms?.Select(r => r.SourceObjectId) ?? []).ToHashSet(StringComparer.Ordinal);
+        var knownAssets = assets.Select(a => a.SourceObjectId).ToHashSet(StringComparer.Ordinal);
+        var knownRooms = rooms?.Select(r => r.SourceObjectId).ToHashSet(StringComparer.Ordinal) ?? [];
+        var accountObjectId = UtelogyIds.Account(sourceTenantId);
         foreach (var (alert, observed) in alarms)
         {
-            if (alert.TargetObjectId is not { } target || !known.Contains(target))
-            {
-                warnings.Add(WarningUnattributedAlert);
-                continue;
-            }
-
             if (!_severities.Map(alert.Severity).IsMapped)
             {
                 warnings.Add(WarningUnmappedSeverity);
                 continue;
             }
 
+            var (target, attributed) = Attribute(alert.Target, knownAssets, knownRooms, accountObjectId);
             if (!byObject.TryGetValue(target, out var list))
             {
                 byObject[target] = list = [];
             }
 
-            list.Add(observed);
+            list.Add(attributed is null ? observed : observed with { Summary = $"{observed.Summary} ({attributed})" });
         }
 
         var roomsById = rooms?.ToDictionary(r => r.SourceObjectId, StringComparer.Ordinal);
@@ -196,6 +193,10 @@ public sealed class UtelogyConnector : IMonitoringConnector, IAlarmHistorySource
             observations.Add(new DeviceObservation(asset.SourceObjectId, state, text, now, byObject.GetValueOrDefault(asset.SourceObjectId) ?? []));
         }
 
+        // Always observed, so its alarms clear when the alerts go, and it stays Online when there are none.
+        var (accountState, accountText) = Derive(byObject.GetValueOrDefault(accountObjectId), roomReporting: null, roomKnown: true);
+        observations.Add(new DeviceObservation(accountObjectId, accountState, accountText, now, byObject.GetValueOrDefault(accountObjectId) ?? []));
+
         return new PollResult(observations, noLongerReported, warnings.Snapshot());
     }
 
@@ -209,7 +210,7 @@ public sealed class UtelogyConnector : IMonitoringConnector, IAlarmHistorySource
         var (settings, key) = await PrepareAsync(context, cancellationToken);
         var warnings = new Warnings();
         var alerts = Own(await ReadAlertsAsync(settings, key, HistoryPath(fromUtc, toUtc), "alert history", warnings, cancellationToken), a => a.AccountKey, sourceTenantId, warnings);
-        return alerts.Select(a => new HistoricalAlarm(a.TargetObjectId, ToObserved(a, a.State == "Active") with { ClearedUtc = a.State == "History" ? a.Cleared : null }))
+        return alerts.Select(a => new HistoricalAlarm(a.Target?.AssetObjectId ?? a.Target?.RoomObjectId ?? UtelogyIds.Account(sourceTenantId), ToObserved(a, a.State == "Active") with { ClearedUtc = a.State == "History" ? a.Cleared : null }))
             .OrderByDescending(h => h.Alarm.RaisedUtc)
             .ToList();
     }
@@ -272,6 +273,35 @@ public sealed class UtelogyConnector : IMonitoringConnector, IAlarmHistorySource
             _ => (LiveState.Critical, $"{activeAlarms.Count} active Utelogy alert(s), worst Critical (derived from Utelogy alerts)" + suffix),
         };
     }
+
+    /// <summary>
+    /// Where an alert is shown: its asset when that asset was discovered; otherwise its room when that room was
+    /// discovered; otherwise the account record, so no active alert is hidden. When the alert is not on its own
+    /// asset or room, a note with Utelogy's target type and description is returned to add to the alarm text.
+    /// </summary>
+    internal static (string ObjectId, string? Note) Attribute(UtelogyTarget? target, IReadOnlySet<string> knownAssets, IReadOnlySet<string> knownRooms, string accountObjectId)
+    {
+        if (target?.AssetObjectId is { } asset && knownAssets.Contains(asset))
+        {
+            return (asset, null);
+        }
+
+        var label = target?.Label;
+        if (target?.RoomObjectId is { } room && knownRooms.Contains(room))
+        {
+            return target.AssetObjectId is null
+                ? (room, null)
+                : (room, "Utelogy target not in the asset list" + (label is null ? string.Empty : $": {label}"));
+        }
+
+        return (accountObjectId, label is null ? "Utelogy target not given" : $"Utelogy target: {label}");
+    }
+
+    internal static DiscoveredDevice AccountDevice(string accountKey) => new(
+        UtelogyIds.Account(accountKey),
+        $"Utelogy account {accountKey} – alerts not tied to an asset or room",
+        new Dictionary<string, string?>(),
+        UtelogyManifest.AccountKind);
 
     private ObservedAlarm ToObserved(UtelogyAlert alert, bool isActive) => new(
         alert.Id,

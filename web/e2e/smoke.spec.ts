@@ -40,7 +40,7 @@ test('monitoring pages show truthful empty states and the Utelogy connector stat
   await expect(page.getByText('No alarms.')).toBeVisible();
   await nav.getByRole('link', { name: 'Integrations' }).click();
   const utelogy = page.locator('section', { has: page.getByRole('heading', { name: 'Utelogy Cloud' }) });
-  await expect(utelogy.getByText('Implemented Not Live Verified')).toBeVisible();
+  await expect(utelogy.getByText(/^(?!.*Not Live).*Live Verified$/)).toBeVisible();
   // Managing connectors and secrets needs privileged permissions that no role has by default.
   await expect(page.getByText(/requires the IntegrationsManage permission/)).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Secrets' })).toHaveCount(0);
@@ -86,7 +86,7 @@ test('a granted administrator configures a Utelogy instance without a key and no
     await expect(page.getByRole('heading', { name })).toBeVisible();
     await expect(page.getByText(/next poll: not scheduled \(disabled\)/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Test connection' })).toBeDisabled();
-    await expect(page.getByText(/has not yet been verified against a live account/)).toBeVisible();
+    await expect(page.getByText(/has not yet been verified against a live account/)).toHaveCount(0);
     await expect(page.getByText(/No customer is mapped/)).toBeVisible();
 
     // Enabling without a stored key is refused by the server.

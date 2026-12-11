@@ -30,9 +30,9 @@ public sealed class DashboardTests(NocApiFactory factory)
         var platforms = summary.GetProperty("platforms").EnumerateArray().ToList();
         Assert.Equal(5, platforms.Count);
 
-        // Utelogy is implemented from verified documentation but not live-verified; with no enabled instance it is Disabled.
+        // Utelogy passed live acceptance (2026-12-11); with no enabled instance it is Disabled.
         var utelogy = platforms.Single(p => p.GetProperty("typeKey").GetString() == "utelogy");
-        Assert.Equal("ImplementedNotLiveVerified", utelogy.GetProperty("implementationStatus").GetString());
+        Assert.Equal("LiveVerified", utelogy.GetProperty("implementationStatus").GetString());
         Assert.Equal("Disabled", utelogy.GetProperty("health").GetString());
         Assert.All(platforms.Where(p => p.GetProperty("typeKey").GetString() != "utelogy"), p =>
         {

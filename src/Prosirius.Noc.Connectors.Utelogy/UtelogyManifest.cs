@@ -14,6 +14,13 @@ public static class UtelogyManifest
     public const string AssetKind = "asset";
     public const string RoomKind = "room";
 
+    /// <summary>
+    /// A NOC-side record, one per mapped U-Manage account, holding active alerts whose TargetInfo is not a discovered
+    /// asset or room (for example a server or tether connection), so that no active alert is hidden. It is not a
+    /// Utelogy object, has no source attributes, and is proposed by discovery like any other record.
+    /// </summary>
+    public const string AccountKind = "account";
+
     /// <summary>No published rate limit exists (SW only defines RateLimitExceeded), so polling is held at the 5-minute default or slower.</summary>
     public const int MinimumPollingSeconds = 300;
 
@@ -60,7 +67,7 @@ public static class UtelogyManifest
         IntegrationTypeKeys.Utelogy,
         "Utelogy Cloud",
         IntegrationKind.Monitoring,
-        ConnectorImplementationStatus.ImplementedNotLiveVerified,
+        ConnectorImplementationStatus.LiveVerified,
         "docs/integrations/utelogy.md",
         [
             new(MonitoringCategory.ActiveFaults, CapabilitySupport.Supported, "UG p.8; SW Alert_ListActiveAlerts, AlertDocument"),

@@ -14,11 +14,21 @@ internal sealed record UtelogyRoom(string Id, string? AccountKey, string Display
     public string SourceObjectId => UtelogyIds.Room(Id);
 }
 
+/// <summary>
+/// What an alert's TargetInfo points at (SW TargetInfo). AssetObjectId and RoomObjectId are NOC source object ids;
+/// Kind and Description are Utelogy's own values, kept to explain alerts that are not attached to their exact target.
+/// </summary>
+internal sealed record UtelogyTarget(string? Kind, string? AssetObjectId, string? RoomObjectId, string? Description)
+{
+    /// <summary>Utelogy's own words for the target, for example "Server · On-prem server 1"; null when it gave none.</summary>
+    public string? Label => string.Join(" · ", new[] { Kind, Description }.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!.Trim())) is { Length: > 0 } label ? label : null;
+}
+
 /// <summary>An alert (SW AlertDocument / AlertProtocolDocument).</summary>
 internal sealed record UtelogyAlert(
     string Id,
     string? AccountKey,
-    string? TargetObjectId,
+    UtelogyTarget? Target,
     string? State,
     string Severity,
     DateTime? Occurred,
@@ -33,6 +43,9 @@ internal static class UtelogyIds
     public static string Asset(string id) => $"{UtelogyManifest.AssetKind}:{id}";
 
     public static string Room(string id) => $"{UtelogyManifest.RoomKind}:{id}";
+
+    /// <summary>The NOC record that holds alerts of a mapped U-Manage account not tied to a discovered asset or room.</summary>
+    public static string Account(string accountKey) => $"{UtelogyManifest.AccountKind}:{accountKey}";
 
     /// <summary>Ids used in URL paths: Utelogy ids are 24-character hex values (UG p.7); anything unusual is refused.</summary>
     public static bool IsSafePathId(string? id) =>
@@ -127,34 +140,25 @@ internal static class UtelogyDocumentReader
     }
 
     /// <summary>
-    /// The object an alert belongs to: TargetInfo.AssetID, else TargetInfo.TargetID when Target is Asset, else the room
-    /// (TargetInfo.RoomID, or TargetID when Target is Room). Other targets (server, location, …) are unattributed.
+    /// What an alert points at: the asset is TargetInfo.AssetID, else TargetID when Target is Asset; the room is
+    /// TargetInfo.RoomID, else TargetID when Target is Room. Other targets (server, location, …) have neither.
     /// </summary>
-    private static string? Target(JsonElement? target)
+    private static UtelogyTarget? Target(JsonElement? target)
     {
         if (target is not { } t)
         {
             return null;
         }
 
-        var kind = UtelogyJson.String(t, "Target");
+        var kind = Blank(UtelogyJson.String(t, "Target"));
         var targetId = Blank(UtelogyJson.String(t, "TargetID"));
-        if (Blank(UtelogyJson.String(t, "AssetID")) is { } assetId)
-        {
-            return UtelogyIds.Asset(assetId);
-        }
-
-        if (kind == "Asset" && targetId is not null)
-        {
-            return UtelogyIds.Asset(targetId);
-        }
-
-        if (Blank(UtelogyJson.String(t, "RoomID")) is { } roomId)
-        {
-            return UtelogyIds.Room(roomId);
-        }
-
-        return kind == "Room" && targetId is not null ? UtelogyIds.Room(targetId) : null;
+        var assetId = Blank(UtelogyJson.String(t, "AssetID")) ?? (kind == "Asset" ? targetId : null);
+        var roomId = Blank(UtelogyJson.String(t, "RoomID")) ?? (kind == "Room" ? targetId : null);
+        return new UtelogyTarget(
+            kind,
+            assetId is null ? null : UtelogyIds.Asset(assetId),
+            roomId is null ? null : UtelogyIds.Room(roomId),
+            Blank(UtelogyJson.String(t, "Description")));
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;

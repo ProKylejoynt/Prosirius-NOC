@@ -18,6 +18,8 @@
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="Serilog.Sinks.File" />
     <PackageReference Include="Serilog.Formatting.Compact" />
+    <!-- Pinned above the version Microsoft.IdentityModel.Tokens brings in (10.0.2): CVE-2026-128145 / GHSA-jhxf-6qff-p2jg, fixed in 10.0.16. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Prosirius.Noc.IntegrationTests" />

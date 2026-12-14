@@ -16,3 +16,15 @@
 2. If migrations ran, restore the pre-update database backup. Do not rely on down-migrations.
 3. Copy `NOC.previous` back to `C:\Program Files\Prosirius\NOC`.
 4. Start the service and verify as above.
+
+## .NET runtime security updates
+
+NOC is framework-dependent: it runs on the shared .NET 10 runtime installed on the host, and picks up the newest installed 10.0.x patch at start-up. A runtime security advisory therefore needs the host updated, not a rebuild.
+
+1. Find the latest 10.0 patch and its `dotnet-hosting-win.exe` checksum in Microsoft's release list: `https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/10.0/releases.json`.
+2. Download the hosting bundle from `builds.dotnet.microsoft.com`. Check that its SHA-512 matches the published hash (`Get-FileHash <file> -Algorithm SHA512`) and that `Get-AuthenticodeSignature <file>` is **Valid**, signed by Microsoft Corporation.
+3. In PowerShell as Administrator: `<file> /install /quiet /norestart`. It installs side by side; older patches stay.
+4. `Restart-Service ProsiriusNoc`, so the service loads the new runtime. Check `/health/ready`.
+5. Confirm the loaded runtime: `(Get-Process -Id (Get-CimInstance Win32_Service -Filter "Name='ProsiriusNoc'").ProcessId).Modules | Where-Object ModuleName -eq 'coreclr.dll' | Select-Object FileName`. The path shows the version.
+
+History: 2026-12-14, 10.0.15 → 10.0.16 for CVE-2026-128145 (GHSA-jhxf-6qff-p2jg).
